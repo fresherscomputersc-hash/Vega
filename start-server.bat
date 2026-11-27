@@ -1,32 +1,36 @@
 @echo off
-REM Start VEGA unified server (FastAPI serving API + prebuilt Frontend on port 8000)
+REM VEGA - single-origin server: FastAPI serves the API and the built console on port 8000.
 cd /d "%~dp0"
 
 echo ========================================================
-echo Starting VEGA (Gotham India) Unified Server...
+echo VEGA - unified server
 echo ========================================================
 
-IF NOT EXIST "backend\.venv\Scripts\python.exe" (
-    echo Virtual environment not found. Setting up...
-    cd backend
-    uv venv --python 3.12
-    uv pip install -r requirements.txt
-    cd ..
+IF NOT EXIST "frontend\dist\index.html" (
+    echo The console has not been built yet. Building it now...
+    pushd frontend
+    call npm.cmd install
+    call npm.cmd run build
+    popd
+    IF NOT EXIST "frontend\dist\index.html" (
+        echo Build failed - frontend\dist\index.html is missing.
+        pause
+        exit /b 1
+    )
 )
 
 echo.
-echo Application will be available at: http://localhost:8000
-echo API documentation available at:   http://localhost:8000/api/docs
+echo   Application  http://localhost:8000
+echo   API docs     http://localhost:8000/docs
 echo.
-echo Demo Accounts (Password for all: Gotham@2026):
-echo   - analyst@gotham-demo.in   (Analyst - Infrastructure Directorate)
-echo   - reviewer@gotham-demo.in  (Reviewer - Approval Authority)
-echo   - admin@gotham-demo.in     (Platform Administrator)
-echo   - disaster@gotham-demo.in  (Disaster Coordination Cell)
+echo Demo accounts (password: Gotham@2026)
+echo   analyst@gotham-demo.in    - records findings
+echo   reviewer@gotham-demo.in   - approves findings
+echo   admin@gotham-demo.in      - platform administrator
+echo   disaster@gotham-demo.in   - second tenant (isolation demo)
 echo.
-echo Press Ctrl+C to stop the server.
-echo.
+echo Press Ctrl+C to stop.
+echo ========================================================
 
-backend\.venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --app-dir backend
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --app-dir backend
 pause
-

@@ -1,4 +1,9 @@
--- GOTHAM INDIA — database bootstrap (extensions only; schema is owned by Alembic)
-CREATE EXTENSION IF NOT EXISTS postgis;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;      -- trigram index support for fuzzy record search
-CREATE EXTENSION IF NOT EXISTS vector;       -- pgvector: reserved for the embedding-backed retriever
+-- VEGA — database bootstrap (extensions only; schema is owned by Alembic).
+--
+-- This file intentionally creates nothing. VEGA stores exercise observations as ordinary
+-- relational rows: identifiers are UUID strings generated in the application (uuid4), replay
+-- selects by (track_id, observed_at), and gap detection is arithmetic over timestamps. It needs
+-- no spatial extension, no trigram index and no vector column.
+--
+-- The script is mounted anyway so that a deployment which later needs an extension has an
+-- obvious place to add it.

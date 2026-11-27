@@ -329,15 +329,21 @@ try {
 
   await apage.click('.nav-item:has-text("Audit")')
   await apage.waitForURL((u) => u.pathname === '/audit', { timeout: 15000 })
-  await apage.waitForTimeout(1500)
+  // Wait for the rows themselves. A fixed sleep here raced the query: the log endpoint took
+  // 2.6s on a cold start against 120 rows, so the count ran before the table existed and the
+  // suite reported "0 rows" for a page that renders fine.
+  const auditRows = apage.locator('tbody tr')
+  await auditRows.first().waitFor({ state: 'visible', timeout: 20000 })
   check(
     'audit log renders recorded events',
-    (await apage.locator('tbody tr').count()) > 0,
-    `${await apage.locator('tbody tr').count()} rows`,
+    (await auditRows.count()) > 0,
+    `${await auditRows.count()} rows`,
   )
 
   await apage.click('button:has-text("Verify chain")')
-  await apage.waitForTimeout(1500)
+  // Same reasoning: the banner is the assertion, so wait for the banner.
+  const verifyBanner = apage.locator('.banner[role="status"]')
+  await verifyBanner.waitFor({ state: 'visible', timeout: 30000 })
   const verifyText = await apage.locator('main').innerText()
   check(
     'the hash chain verifies',

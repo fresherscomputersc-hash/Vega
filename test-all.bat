@@ -1,39 +1,46 @@
 @echo off
-REM Run all backend tests and frontend typecheck
+REM VEGA - run the full verification suite (backend tests + frontend typecheck + build).
 cd /d "%~dp0"
 
 echo ========================================================
-echo Running Backend Pytest Suite (61 tests)...
+echo VEGA - backend test suite
 echo ========================================================
 cd backend
-.venv\Scripts\python -m pytest tests -v
+python -m pytest tests -q
 IF %ERRORLEVEL% NEQ 0 (
-    echo Backend tests failed!
+    echo Backend tests FAILED.
     pause
-    exit /b %ERRORLEVEL%
+    exit /b 1
 )
 
 echo.
 echo ========================================================
-echo Running AI Grounded Evaluation...
-echo ========================================================
-.venv\Scripts\python -m tests.eval_ai
-
-echo.
-echo ========================================================
-echo Running Frontend Typecheck...
+echo VEGA - frontend typecheck
 echo ========================================================
 cd ..\frontend
 call npm.cmd run typecheck
 IF %ERRORLEVEL% NEQ 0 (
-    echo Frontend typecheck failed!
+    echo Frontend typecheck FAILED.
     pause
-    exit /b %ERRORLEVEL%
+    exit /b 1
 )
 
 echo.
 echo ========================================================
-echo All checks passed successfully!
+echo VEGA - frontend production build
+echo ========================================================
+call npm.cmd run build
+IF %ERRORLEVEL% NEQ 0 (
+    echo Frontend build FAILED.
+    pause
+    exit /b 1
+)
+
+echo.
+echo ========================================================
+echo All checks passed.
+echo.
+echo To run the 39-check browser suite as well, start the stack
+echo (start-server.bat) and then: cd frontend ^&^& npm run e2e
 echo ========================================================
 pause
-
