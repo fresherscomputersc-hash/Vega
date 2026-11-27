@@ -1,0 +1,22 @@
+{
+  "_comment": "Synthetic airspace exercise for VEGA-DEFENCE PS-1 replay review. Same data as exercise_alpha.csv in a JSON envelope. No real or classified data.",
+  "exercise": {
+    "code": "EX-BRAVO",
+    "name": "Exercise BRAVO — Inland Corridor Replay (Synthetic)",
+    "stale_after_s": 30
+  },
+  "observations": [
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:00:00Z", "latitude": 20.30000, "longitude": 85.80000, "altitude_m": 1500, "speed_mps": 240, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "radar", "confidence": 0.94 },
+    { "track_ref": "TRK-2", "observed_at": "2026-04-02T14:00:00Z", "latitude": 20.45000, "longitude": 85.95000, "altitude_m": 300, "speed_mps": 55, "heading_deg": 180, "platform_class": "rotary", "sensor": "radar", "confidence": 0.9 },
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:00:20Z", "latitude": 20.30050, "longitude": 85.80600, "altitude_m": 1505, "speed_mps": 241, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "radar", "confidence": 0.94 },
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:00:40Z", "latitude": 20.30100, "longitude": 85.81200, "altitude_m": 1510, "speed_mps": 242, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "eo_ir", "confidence": 0.68 },
+    { "track_ref": "TRK-3", "observed_at": "2026-04-02T14:01:00Z", "latitude": 20.10000, "longitude": 85.50000, "altitude_m": 2200, "speed_mps": 190, "heading_deg": 45, "sensor": "passive_rf", "confidence": 0.5 },
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:01:00Z", "latitude": 20.30150, "longitude": 85.81800, "altitude_m": 1515, "speed_mps": 243, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "radar", "confidence": 0.94 },
+    { "track_ref": "TRK-2", "observed_at": "2026-04-02T14:01:00Z", "latitude": 20.44000, "longitude": 85.95000, "altitude_m": 310, "speed_mps": 54, "heading_deg": 182, "platform_class": "rotary", "sensor": "radar", "confidence": 0.9 },
+    { "track_ref": "TRK-3", "observed_at": "2026-04-02T14:01:30Z", "latitude": 20.10600, "longitude": 85.50600, "altitude_m": 2210, "speed_mps": 191, "heading_deg": 45, "sensor": "passive_rf", "confidence": 0.5 },
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:01:20Z", "latitude": 20.30200, "longitude": 85.82400, "altitude_m": 1520, "speed_mps": 244, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "radar", "confidence": 0.94 },
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:01:40Z", "latitude": 20.30250, "longitude": 85.83000, "altitude_m": 1525, "speed_mps": 245, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "radar", "confidence": 0.94 },
+    { "track_ref": "TRK-3", "observed_at": "2026-04-02T14:02:00Z", "latitude": 20.11200, "longitude": 85.51200, "altitude_m": 2220, "speed_mps": 192, "heading_deg": 45, "sensor": "passive_rf", "confidence": 0.5 },
+    { "track_ref": "TRK-1", "observed_at": "2026-04-02T14:02:00Z", "latitude": 20.30300, "longitude": 85.83600, "altitude_m": 1530, "speed_mps": 246, "heading_deg": 90, "platform_class": "fixed_wing", "sensor": "radar", "confidence": 0.94 }
+  ]
+}
