@@ -1,15 +1,15 @@
-"""Scenario (airspace exercise) ingestion and replay state reconstruction.
+"""Exercise ingestion and replay state reconstruction.
 
 Design notes
 ------------
-The platform replays *recorded* observations. Nothing here predicts, classifies
-automatically, or infers intent. A track's ``platform_class`` comes from the
-exercise file (``label_source="provided"``) and is displayed as supplied
-information; the UI must not present it as an automated determination.
+VEGA replays *recorded* observations. Nothing here predicts, classifies automatically,
+or infers intent. A track's ``platform_class`` comes from the exercise file
+(``label_source="provided"``) and is displayed as supplied information; the interface
+must not present it as an automated determination.
 
-Replay is a pure function of stored rows plus a chosen timestamp, so the same
-replay instant always yields the same picture. That determinism is what the
-tests assert, and it is what makes an after-action review reproducible.
+Replay is a pure function of stored rows plus a chosen timestamp, so the same replay
+instant always yields the same picture. That determinism is what the tests assert, and
+it is what makes an after-action review reproducible.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..models import Observation, Scenario, Track, User
+from ..models import Exercise, Observation, Track, User
 
 # Accepted column aliases so a supplied file does not need to match our names exactly.
 TRACK_ALIASES = ("track_ref", "track", "track_id", "call_sign", "callsign", "id")
@@ -39,7 +39,7 @@ MAX_ROWS = 200_000
 MAX_BYTES = 25 * 1024 * 1024
 
 
-class ScenarioFileError(ValueError):
+class ExerciseFileError(ValueError):
     """Raised when an uploaded exercise file cannot be used. Message is shown to the user."""
 
 
@@ -53,9 +53,9 @@ def _rows_from_upload(filename: str, raw: bytes) -> list[dict]:
         if isinstance(data, dict):
             data = data.get("observations") or data.get("records") or data.get("data") or [data]
         if not isinstance(data, list):
-            raise ScenarioFileError("JSON must be an array of observations or {observations: []}")
+            raise ExerciseFileError("JSON must be an array of observations or {observations: []}")
         return [r for r in data if isinstance(r, dict)]
-    raise ScenarioFileError("Unsupported format. Supply a .csv or .json exercise file.")
+    raise ExerciseFileError("Unsupported format. Supply a .csv or .json exercise file.")
 
 
 def _pick(row: dict, aliases: tuple[str, ...]):
@@ -69,7 +69,7 @@ def _as_float(value, field: str) -> float:
     try:
         return float(str(value).strip())
     except (TypeError, ValueError):
-        raise ScenarioFileError(f"{field} must be a number, got {value!r}")
+        raise ExerciseFileError(f"{field} must be a number, got {value!r}")
 
 
 def _as_time(value, field: str) -> datetime:
@@ -78,7 +78,7 @@ def _as_time(value, field: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
-        raise ScenarioFileError(
+        raise ExerciseFileError(
             f"{field} must be ISO-8601 (e.g. 2026-03-01T09:15:00Z), got {value!r}"
         )
     if parsed.tzinfo is None:
@@ -102,8 +102,8 @@ def normalise_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     """Validate and normalise every row.
 
     Returns ``(accepted, errors)``. Rows are never silently dropped: anything that
-    cannot be parsed comes back in ``errors`` with its line number and reason, so an
-    evaluator can see exactly which records were rejected and why.
+    cannot be parsed comes back in ``errors`` with its line number and reason, so a
+    reviewer can see exactly which records were rejected and why.
     """
     accepted: list[dict] = []
     errors: list[dict] = []
@@ -111,13 +111,13 @@ def normalise_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
         try:
             ref = _pick(row, TRACK_ALIASES)
             if ref is None:
-                raise ScenarioFileError("track_ref is required")
+                raise ExerciseFileError("track_ref is required")
             lat = _as_float(_pick(row, LAT_ALIASES), "latitude")
             lon = _as_float(_pick(row, LON_ALIASES), "longitude")
             if not -90 <= lat <= 90:
-                raise ScenarioFileError(f"latitude out of range: {lat}")
+                raise ExerciseFileError(f"latitude out of range: {lat}")
             if not -180 <= lon <= 180:
-                raise ScenarioFileError(f"longitude out of range: {lon}")
+                raise ExerciseFileError(f"longitude out of range: {lon}")
             observed = _as_time(_pick(row, TIME_ALIASES), "observed_at")
 
             alt = _pick(row, ALT_ALIASES)
@@ -137,12 +137,12 @@ def normalise_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
                 "sensor": (str(_pick(row, SENSOR_ALIASES) or "unknown").strip().lower()),
                 "confidence": _as_float(conf, "confidence") if conf is not None else 1.0,
             })
-        except ScenarioFileError as exc:
+        except ExerciseFileError as exc:
             errors.append({"line": index, "reason": str(exc)})
     return accepted, errors
 
 
-def ingest_scenario(
+def ingest_exercise(
     db: Session,
     *,
     organization_id: str,
@@ -155,25 +155,25 @@ def ingest_scenario(
     code: str = "",
     stale_after_s: int = 30,
 ) -> dict:
-    """Create a scenario from an uploaded exercise file.
+    """Create an exercise from an uploaded file.
 
-    Raises ``ScenarioFileError`` when the file is unusable as a whole. Individual bad
+    Raises ``ExerciseFileError`` when the file is unusable as a whole. Individual bad
     rows are reported in the result instead of aborting the import.
     """
     if len(raw) > MAX_BYTES:
-        raise ScenarioFileError("File exceeds the 25MB exercise-file limit")
+        raise ExerciseFileError("File exceeds the 25MB exercise-file limit")
     try:
         rows = _rows_from_upload(filename, raw)
     except json.JSONDecodeError as exc:
-        raise ScenarioFileError(f"Malformed JSON: {exc}")
+        raise ExerciseFileError(f"Malformed JSON: {exc}")
     if not rows:
-        raise ScenarioFileError("No observation rows found in the file")
+        raise ExerciseFileError("No observation rows found in the file")
     if len(rows) > MAX_ROWS:
-        raise ScenarioFileError(f"File has {len(rows)} rows; the limit is {MAX_ROWS}")
+        raise ExerciseFileError(f"File has {len(rows)} rows; the limit is {MAX_ROWS}")
 
     accepted, errors = normalise_rows(rows)
     if not accepted:
-        raise ScenarioFileError(
+        raise ExerciseFileError(
             "No usable rows. First problem: " + (errors[0]["reason"] if errors else "unknown")
         )
 
@@ -181,7 +181,7 @@ def ingest_scenario(
         classification = "INTERNAL"
 
     times = [r["observed_at"] for r in accepted]
-    scenario = Scenario(
+    exercise = Exercise(
         organization_id=organization_id,
         code=code.strip()[:40],
         name=name.strip()[:200] or (filename or "Untitled exercise"),
@@ -204,7 +204,7 @@ def ingest_scenario(
             "label": "SYNTHETIC EXERCISE DATA",
         },
     )
-    db.add(scenario)
+    db.add(exercise)
     db.flush()
 
     tracks: dict[str, Track] = {}
@@ -213,7 +213,7 @@ def ingest_scenario(
         track = tracks.get(ref)
         if track is None:
             track = Track(
-                scenario_id=scenario.id,
+                exercise_id=exercise.id,
                 organization_id=organization_id,
                 track_ref=ref[:80],
                 label=ref[:80],
@@ -224,7 +224,7 @@ def ingest_scenario(
             db.flush()
             tracks[ref] = track
         db.add(Observation(
-            scenario_id=scenario.id,
+            exercise_id=exercise.id,
             track_id=track.id,
             organization_id=organization_id,
             observed_at=row["observed_at"],
@@ -241,7 +241,7 @@ def ingest_scenario(
 
     db.commit()
     return {
-        "scenario_id": scenario.id,
+        "exercise_id": exercise.id,
         "rows_supplied": len(rows),
         "rows_accepted": len(accepted),
         "rows_rejected": len(errors),
@@ -253,13 +253,13 @@ def ingest_scenario(
     }
 
 
-def scenario_bounds(db: Session, scenario_id: str) -> dict:
+def exercise_bounds(db: Session, exercise_id: str) -> dict:
     """Start/end of the recorded window, plus observation count."""
     row = db.query(
         func.min(Observation.observed_at),
         func.max(Observation.observed_at),
         func.count(Observation.id),
-    ).filter(Observation.scenario_id == scenario_id).one()
+    ).filter(Observation.exercise_id == exercise_id).one()
     start, end, count = row
     return {
         "start": _utc(start).isoformat() if start else None,
@@ -278,7 +278,7 @@ def _median(values: list[float]) -> float:
     return (ordered[mid - 1] + ordered[mid]) / 2
 
 
-def _cadence_seconds(db: Session, scenario_id: str) -> float:
+def _cadence_seconds(db: Session, exercise_id: str) -> float:
     """Typical reporting interval across the whole exercise, in seconds.
 
     A gap is only a gap relative to the exercise's normal cadence. Without this, a
@@ -287,7 +287,7 @@ def _cadence_seconds(db: Session, scenario_id: str) -> float:
     """
     rows = (
         db.query(Observation.track_id, Observation.observed_at)
-        .filter(Observation.scenario_id == scenario_id)
+        .filter(Observation.exercise_id == exercise_id)
         .order_by(Observation.track_id, Observation.observed_at.asc())
         .all()
     )
@@ -317,7 +317,7 @@ def _staleness_seconds(observed_at: datetime, at: datetime) -> float:
 
 def replay_state(
     db: Session,
-    scenario: Scenario,
+    exercise: Exercise,
     at: datetime | None = None,
     *,
     window_s: int = 30,
@@ -325,14 +325,14 @@ def replay_state(
     """Reconstruct the exercise picture at instant ``at``.
 
     Each track is represented by its most recent observation at or before ``at``.
-    A track whose latest observation is older than ``scenario.stale_after_s`` is
-    flagged ``stale`` — this is how missing/late data becomes visible rather than
+    A track whose latest observation is older than ``exercise.stale_after_s`` is
+    flagged ``stale`` — this is how missing or late data becomes visible rather than
     being silently interpolated.
 
     Tracks with no observation yet at ``at`` are returned as ``not_yet_seen`` so the
     timeline shows what had not appeared, instead of hiding it.
     """
-    bounds = scenario_bounds(db, scenario.id)
+    bounds = exercise_bounds(db, exercise.id)
     if not bounds["start"]:
         return {"at": None, "tracks": [], "bounds": bounds, "counts": {}}
 
@@ -341,14 +341,14 @@ def replay_state(
     at = _utc(at) if at is not None else end
     at = max(start, min(at, end))  # clamp: replay never runs past the recording
 
-    tracks = db.query(Track).filter(Track.scenario_id == scenario.id).order_by(Track.track_ref).all()
+    tracks = db.query(Track).filter(Track.exercise_id == exercise.id).order_by(Track.track_ref).all()
 
     # Latest observation at or before `at`, per track. One query, then reduce in Python.
     since = at - timedelta(seconds=max(window_s, 1))
     rows = (
         db.query(Observation)
         .filter(
-            Observation.scenario_id == scenario.id,
+            Observation.exercise_id == exercise.id,
             Observation.observed_at <= at,
             Observation.observed_at >= since,
         )
@@ -365,7 +365,7 @@ def replay_state(
         older = (
             db.query(Observation)
             .filter(
-                Observation.scenario_id == scenario.id,
+                Observation.exercise_id == exercise.id,
                 Observation.track_id.in_(missing),
                 Observation.observed_at <= at,
             )
@@ -389,7 +389,7 @@ def replay_state(
             })
             continue
         age = _staleness_seconds(obs.observed_at, at)
-        stale = age > scenario.stale_after_s
+        stale = age > exercise.stale_after_s
         counts["stale" if stale else "visible"] += 1
         out.append({
             "track_id": track.id,
@@ -398,6 +398,7 @@ def replay_state(
             "platform_class": track.platform_class,
             "label_source": track.label_source,
             "state": "stale" if stale else "visible",
+            "observation_id": obs.id,
             "latitude": obs.latitude,
             "longitude": obs.longitude,
             "altitude_m": obs.altitude_m,
@@ -410,8 +411,8 @@ def replay_state(
         })
 
     return {
-        "scenario": {"id": scenario.id, "code": scenario.code, "name": scenario.name,
-                     "stale_after_s": scenario.stale_after_s},
+        "exercise": {"id": exercise.id, "code": exercise.code, "name": exercise.name,
+                     "stale_after_s": exercise.stale_after_s},
         "at": at.isoformat(),
         "bounds": bounds,
         "tracks": out,
@@ -419,19 +420,19 @@ def replay_state(
     }
 
 
-def track_timeline(db: Session, scenario_id: str, track_id: str) -> dict:
+def track_timeline(db: Session, exercise_id: str, track_id: str) -> dict:
     """Full recorded observation history for one track (used by the detail panel)."""
-    track = db.query(Track).filter(Track.id == track_id, Track.scenario_id == scenario_id).first()
+    track = db.query(Track).filter(Track.id == track_id, Track.exercise_id == exercise_id).first()
     if not track:
         return {}
     rows = (
         db.query(Observation)
-        .filter(Observation.scenario_id == scenario_id, Observation.track_id == track_id)
+        .filter(Observation.exercise_id == exercise_id, Observation.track_id == track_id)
         .order_by(Observation.observed_at.asc())
         .all()
     )
     gaps = []
-    cadence = _cadence_seconds(db, scenario_id)
+    cadence = _cadence_seconds(db, exercise_id)
     for prev, cur in zip(rows, rows[1:]):
         delta = (_utc(cur.observed_at) - _utc(prev.observed_at)).total_seconds()
         if _is_gap(delta, cadence):
@@ -452,21 +453,21 @@ def track_timeline(db: Session, scenario_id: str, track_id: str) -> dict:
     }
 
 
-def scenario_summary(db: Session, scenario: Scenario) -> dict:
+def exercise_summary(db: Session, exercise: Exercise) -> dict:
     """Exercise-level statistics. All figures are counts over the recorded rows."""
-    bounds = scenario_bounds(db, scenario.id)
-    tracks = db.query(Track).filter(Track.scenario_id == scenario.id).all()
+    bounds = exercise_bounds(db, exercise.id)
+    tracks = db.query(Track).filter(Track.exercise_id == exercise.id).all()
     labelled = sum(1 for t in tracks if t.label_source == "provided")
     per_track = []
-    cadence = _cadence_seconds(db, scenario.id)
+    cadence = _cadence_seconds(db, exercise.id)
     for t in tracks:
         times = [
             r[0] for r in db.query(Observation.observed_at)
-            .filter(Observation.scenario_id == scenario.id, Observation.track_id == t.id)
+            .filter(Observation.exercise_id == exercise.id, Observation.track_id == t.id)
             .order_by(Observation.observed_at.asc()).all()
         ]
         if times:
-            times = [_utc(t) for t in times]
+            times = [_utc(x) for x in times]
             span = (times[-1] - times[0]).total_seconds()
             deltas = [(b - a).total_seconds() for a, b in zip(times, times[1:])]
             irregular = [d for d in deltas if _is_gap(d, cadence)]
@@ -480,10 +481,10 @@ def scenario_summary(db: Session, scenario: Scenario) -> dict:
             })
     gaps = [p["max_gap_s"] for p in per_track if p["max_gap_s"]]
     return {
-        "scenario": {"id": scenario.id, "code": scenario.code, "name": scenario.name,
-                     "status": scenario.status, "stale_after_s": scenario.stale_after_s,
-                     "created_by": scenario.created_by, "source_file": scenario.source_file,
-                     "provenance": scenario.provenance},
+        "exercise": {"id": exercise.id, "code": exercise.code, "name": exercise.name,
+                     "status": exercise.status, "stale_after_s": exercise.stale_after_s,
+                     "created_by": exercise.created_by, "source_file": exercise.source_file,
+                     "provenance": exercise.provenance},
         "bounds": bounds,
         "track_count": len(tracks),
         "labelled_track_count": labelled,
@@ -494,24 +495,24 @@ def scenario_summary(db: Session, scenario: Scenario) -> dict:
     }
 
 
-def scenario_timeline(db: Session, scenario: Scenario) -> dict:
+def exercise_timeline(db: Session, exercise: Exercise) -> dict:
     """Per-track observation times as offsets from the start of the recorded window.
 
     The replay screen draws a coverage strip from this: a row of ticks per track, so a
     gap in reporting is visible as an empty stretch rather than something the viewer
     has to infer from a counter.
     """
-    bounds = scenario_bounds(db, scenario.id)
+    bounds = exercise_bounds(db, exercise.id)
     if not bounds["start"]:
         return {"start": None, "end": None, "duration_s": 0.0, "tracks": []}
     start = datetime.fromisoformat(bounds["start"])
     end = datetime.fromisoformat(bounds["end"])
     duration = (end - start).total_seconds()
 
-    tracks = db.query(Track).filter(Track.scenario_id == scenario.id).order_by(Track.track_ref).all()
+    tracks = db.query(Track).filter(Track.exercise_id == exercise.id).order_by(Track.track_ref).all()
     rows = (
         db.query(Observation.track_id, Observation.observed_at)
-        .filter(Observation.scenario_id == scenario.id)
+        .filter(Observation.exercise_id == exercise.id)
         .order_by(Observation.observed_at.asc())
         .all()
     )
@@ -521,7 +522,7 @@ def scenario_timeline(db: Session, scenario: Scenario) -> dict:
         by_track.setdefault(track_id, []).append(round(offset, 1))
 
     out = []
-    cadence = _cadence_seconds(db, scenario.id)
+    cadence = _cadence_seconds(db, exercise.id)
     for track in tracks:
         offsets = by_track.get(track.id, [])
         gaps = [
@@ -543,7 +544,74 @@ def scenario_timeline(db: Session, scenario: Scenario) -> dict:
         "start": start.isoformat(),
         "end": end.isoformat(),
         "duration_s": round(duration, 1),
-        "stale_after_s": scenario.stale_after_s,
+        "stale_after_s": exercise.stale_after_s,
         "typical_interval_s": round(cadence, 1),
         "tracks": out,
     }
+
+
+def citation_rows(db: Session, organization_id: str, refs: list[dict]) -> dict:
+    """Resolve a finding's citations to the stored rows they name.
+
+    This is what makes a report defensible: a citation is not a string a reviewer typed,
+    it is a pointer to a row that still exists in this tenant's data. Anything that does
+    not resolve comes back in ``unresolved`` so the report can say so plainly instead of
+    quietly dropping it.
+    """
+    resolved: list[dict] = []
+    unresolved: list[dict] = []
+    for ref in refs or []:
+        if not isinstance(ref, dict):
+            unresolved.append({"ref": ref, "reason": "citation is not an object"})
+            continue
+        kind = str(ref.get("kind") or "").strip()
+        rid = str(ref.get("id") or "").strip()
+        if not rid:
+            unresolved.append({"ref": ref, "reason": "citation has no id"})
+            continue
+        if kind == "observation":
+            row = db.query(Observation).filter(
+                Observation.id == rid,
+                Observation.organization_id == organization_id,
+            ).first()
+            if row:
+                track = db.query(Track).filter(Track.id == row.track_id).first()
+                resolved.append({
+                    "kind": "observation", "id": row.id,
+                    "exercise_id": row.exercise_id,
+                    "track_id": row.track_id,
+                    "track_ref": track.track_ref if track else "",
+                    "observed_at": _utc(row.observed_at).isoformat(),
+                    "latitude": row.latitude, "longitude": row.longitude,
+                    "altitude_m": row.altitude_m, "speed_mps": row.speed_mps,
+                    "heading_deg": row.heading_deg, "sensor": row.sensor,
+                })
+                continue
+        elif kind == "track":
+            row = db.query(Track).filter(
+                Track.id == rid,
+                Track.organization_id == organization_id,
+            ).first()
+            if row:
+                count = db.query(func.count(Observation.id)).filter(
+                    Observation.track_id == row.id).scalar() or 0
+                resolved.append({
+                    "kind": "track", "id": row.id, "exercise_id": row.exercise_id,
+                    "track_ref": row.track_ref, "label": row.label,
+                    "platform_class": row.platform_class, "label_source": row.label_source,
+                    "observation_count": int(count),
+                })
+                continue
+        elif kind == "exercise":
+            row = db.query(Exercise).filter(
+                Exercise.id == rid,
+                Exercise.organization_id == organization_id,
+            ).first()
+            if row:
+                resolved.append({
+                    "kind": "exercise", "id": row.id, "code": row.code,
+                    "name": row.name, "source_file": row.source_file,
+                })
+                continue
+        unresolved.append({"ref": {"kind": kind, "id": rid}, "reason": "no such row in this organization"})
+    return {"resolved": resolved, "unresolved": unresolved}

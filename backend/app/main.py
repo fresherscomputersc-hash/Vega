@@ -1,4 +1,9 @@
-"""VEGA DEFENCE INTELLIGENCE — Sovereign Defence Intelligence & Decision Support Platform (API)."""
+"""VEGA — airspace exercise review API.
+
+One capability: import a recorded airspace exercise, replay it at any instant, record
+findings that cite the stored observation they rest on, and compile a reviewed report.
+Everything here is synthetic demonstration data.
+"""
 import time, logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,16 +14,16 @@ import os
 
 from .db import Base, engine, SessionLocal
 from .config import get_settings
-from .routers import auth, orgs, datasets, entities, cases, search, geo, ai, ops, admin, access, scenarios
+from .routers import auth, orgs, exercises, reviews, audit, admin
 
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","msg":"%(message)s"}')
-log = logging.getLogger("gotham")
+log = logging.getLogger("vega")
 settings = get_settings()
 
 app = FastAPI(
-    title="VEGA DEFENCE API",
-    version="1.0.0",
-    description="Sovereign defence intelligence and operational decision-support platform. All demonstration data is synthetic.",
+    title="VEGA API",
+    version="2.0.0",
+    description="Airspace exercise review: import, replay, reviewed report. All demonstration data is synthetic.",
     docs_url="/api/docs", openapi_url="/api/openapi.json",
 )
 
@@ -41,12 +46,12 @@ async def observability_and_limits(request: Request, call_next):
 async def validation_handler(request: Request, exc: RequestValidationError):
     return JSONResponse({"detail": "Validation error", "errors": exc.errors()}, status_code=422)
 
-for r in (auth, orgs, datasets, entities, cases, search, geo, ai, ops, admin, access, scenarios):
+for r in (auth, orgs, exercises, reviews, audit, admin):
     app.include_router(r.router)
 
 @app.get("/api/v1/health")
 def health():
-    return {"status": "ok", "service": "gotham-india-api", "version": "1.0.0"}
+    return {"status": "ok", "service": "vega-api", "version": "2.0.0"}
 
 @app.on_event("startup")
 def startup():

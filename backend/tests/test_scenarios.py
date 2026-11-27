@@ -35,16 +35,16 @@ def _csv(rows):
 
 def _import(client, headers, *, code, rows=None, name="Exercise Replay Test"):
     return client.post(
-        "/api/v1/scenarios",
+        "/api/v1/exercises",
         headers=headers,
         data={"name": name, "code": code, "stale_after_s": str(STALE_AFTER_S)},
         files={"file": ("exercise.csv", _csv(rows or ROWS), "text/csv")},
     )
 
 
-def _replay(client, headers, scenario_id, at=None):
+def _replay(client, headers, exercise_id, at=None):
     params = {"at": at} if at else None
-    return client.get(f"/api/v1/scenarios/{scenario_id}/replay", headers=headers, params=params)
+    return client.get(f"/api/v1/exercises/{exercise_id}/replay", headers=headers, params=params)
 
 
 def test_import_reports_counts_and_provenance(client, analyst):
@@ -57,17 +57,17 @@ def test_import_reports_counts_and_provenance(client, analyst):
     assert body["window_start"].startswith("2026-03-14T09:00:00")
     assert body["window_end"].startswith("2026-03-14T09:01:30")
 
-    summary = client.get(f"/api/v1/scenarios/{body['scenario_id']}", headers=analyst).json()
+    summary = client.get(f"/api/v1/exercises/{body['exercise_id']}", headers=analyst).json()
     assert summary["track_count"] == 3
     # Two tracks carry a supplied class; T3 does not.
     assert summary["labelled_track_count"] == 2
     assert summary["unlabelled_track_count"] == 1
     assert summary["bounds"]["observation_count"] == len(ROWS)
-    assert summary["scenario"]["provenance"]["rows_supplied"] == len(ROWS)
+    assert summary["exercise"]["provenance"]["rows_supplied"] == len(ROWS)
 
 
 def test_replay_is_deterministic_for_same_instant(client, analyst):
-    sid = _import(client, analyst, code="EX-TEST-DETERMINISM").json()["scenario_id"]
+    sid = _import(client, analyst, code="EX-TEST-DETERMINISM").json()["exercise_id"]
     at = "2026-03-14T09:00:45Z"
     first = _replay(client, analyst, sid, at)
     second = _replay(client, analyst, sid, at)
@@ -79,7 +79,7 @@ def test_replay_is_deterministic_for_same_instant(client, analyst):
 
 
 def test_replay_flags_stale_and_not_yet_seen(client, analyst):
-    sid = _import(client, analyst, code="EX-TEST-STATE").json()["scenario_id"]
+    sid = _import(client, analyst, code="EX-TEST-STATE").json()["exercise_id"]
 
     # At the start only T1 and T2 exist; T3 has not reported yet.
     early = _replay(client, analyst, sid, "2026-03-14T09:00:00Z").json()
@@ -100,18 +100,18 @@ def test_replay_flags_stale_and_not_yet_seen(client, analyst):
 
 def test_track_timeline_reports_recorded_gap(client, analyst):
     """A regular reporting cadence must not be reported as a gap."""
-    sid = _import(client, analyst, code="EX-TEST-GAP").json()["scenario_id"]
-    tracks = client.get(f"/api/v1/scenarios/{sid}/tracks", headers=analyst).json()
+    sid = _import(client, analyst, code="EX-TEST-GAP").json()["exercise_id"]
+    tracks = client.get(f"/api/v1/exercises/{sid}/tracks", headers=analyst).json()
 
     t1 = next(t for t in tracks if t["track_ref"] == "T1")
-    steady = client.get(f"/api/v1/scenarios/{sid}/tracks/{t1['id']}", headers=analyst).json()
+    steady = client.get(f"/api/v1/exercises/{sid}/tracks/{t1['id']}", headers=analyst).json()
     assert steady["observation_count"] == 4
     assert steady["typical_interval_s"] == pytest.approx(30.0, abs=0.5)
     # T1 never misses a beat, so there is nothing to flag.
     assert steady["gaps"] == []
 
     t2 = next(t for t in tracks if t["track_ref"] == "T2")
-    detail = client.get(f"/api/v1/scenarios/{sid}/tracks/{t2['id']}", headers=analyst).json()
+    detail = client.get(f"/api/v1/exercises/{sid}/tracks/{t2['id']}", headers=analyst).json()
     assert detail["observation_count"] == 2
     assert len(detail["gaps"]) == 1
     assert detail["gaps"][0]["gap_s"] == pytest.approx(60.0, abs=0.5)
@@ -119,8 +119,8 @@ def test_track_timeline_reports_recorded_gap(client, analyst):
 
 def test_supplied_label_is_never_inferred(client, analyst):
     """A track with no supplied class must stay 'unknown'. Replay is not a classifier."""
-    sid = _import(client, analyst, code="EX-TEST-LABEL").json()["scenario_id"]
-    tracks = client.get(f"/api/v1/scenarios/{sid}/tracks", headers=analyst).json()
+    sid = _import(client, analyst, code="EX-TEST-LABEL").json()["exercise_id"]
+    tracks = client.get(f"/api/v1/exercises/{sid}/tracks", headers=analyst).json()
     t3 = next(t for t in tracks if t["track_ref"] == "T3")
     assert t3["platform_class"] == "unknown"
     assert t3["label_source"] == "unknown"
@@ -159,7 +159,7 @@ def test_unusable_file_is_rejected_cleanly(client, analyst):
     assert "No usable rows" in r.json()["detail"]
 
     bad = client.post(
-        "/api/v1/scenarios", headers=analyst,
+        "/api/v1/exercises", headers=analyst,
         data={"name": "x", "code": "EX-TEST-FORMAT"},
         files={"file": ("notes.txt", b"not an exercise file", "text/plain")},
     )
@@ -168,44 +168,44 @@ def test_unusable_file_is_rejected_cleanly(client, analyst):
 
 
 def test_replay_rejects_invalid_timestamp(client, analyst):
-    sid = _import(client, analyst, code="EX-TEST-BADTIME").json()["scenario_id"]
+    sid = _import(client, analyst, code="EX-TEST-BADTIME").json()["exercise_id"]
     r = _replay(client, analyst, sid, "yesterday")
     assert r.status_code == 400
     assert "ISO-8601" in r.json()["detail"]
 
 
-def test_cross_tenant_cannot_read_scenario(client, analyst, other_tenant):
-    sid = _import(client, analyst, code="EX-TEST-TENANT").json()["scenario_id"]
+def test_cross_tenant_cannot_read_exercise(client, analyst, other_tenant):
+    sid = _import(client, analyst, code="EX-TEST-TENANT").json()["exercise_id"]
 
-    mine = client.get("/api/v1/scenarios", headers=analyst).json()
+    mine = client.get("/api/v1/exercises", headers=analyst).json()
     assert any(s["id"] == sid for s in mine)
 
-    theirs = client.get("/api/v1/scenarios", headers=other_tenant).json()
+    theirs = client.get("/api/v1/exercises", headers=other_tenant).json()
     assert all(s["id"] != sid for s in theirs)
 
     # 404, not 403: the other tenant is not told the record exists at all.
-    assert client.get(f"/api/v1/scenarios/{sid}", headers=other_tenant).status_code == 404
+    assert client.get(f"/api/v1/exercises/{sid}", headers=other_tenant).status_code == 404
     assert _replay(client, other_tenant, sid).status_code == 404
-    assert client.get(f"/api/v1/scenarios/{sid}/tracks", headers=other_tenant).status_code == 404
+    assert client.get(f"/api/v1/exercises/{sid}/tracks", headers=other_tenant).status_code == 404
 
 
 def test_import_and_replay_are_audited(client, analyst, admin):
-    sid = _import(client, analyst, code="EX-TEST-AUDIT").json()["scenario_id"]
+    sid = _import(client, analyst, code="EX-TEST-AUDIT").json()["exercise_id"]
     _replay(client, analyst, sid, "2026-03-14T09:00:30Z")
 
     imports = client.get("/api/v1/audit", headers=admin,
-                         params={"action": "scenario.import", "limit": 200}).json()
+                         params={"action": "exercise.import", "limit": 200}).json()
     assert any(e["resource"] == sid for e in imports)
 
     replays = client.get("/api/v1/audit", headers=admin,
-                         params={"action": "scenario.replay", "limit": 200}).json()
+                         params={"action": "exercise.replay", "limit": 200}).json()
     assert any(e["resource"] == sid for e in replays)
 
 
 def test_timeline_exposes_coverage_offsets(client, analyst):
     """The coverage strip needs per-track offsets, and gaps must be visible as absences."""
-    sid = _import(client, analyst, code="EX-TEST-TIMELINE").json()["scenario_id"]
-    r = client.get(f"/api/v1/scenarios/{sid}/timeline", headers=analyst)
+    sid = _import(client, analyst, code="EX-TEST-TIMELINE").json()["exercise_id"]
+    r = client.get(f"/api/v1/exercises/{sid}/timeline", headers=analyst)
     assert r.status_code == 200
     body = r.json()
     assert body["duration_s"] == pytest.approx(90.0, abs=0.5)
@@ -225,7 +225,7 @@ def test_timeline_exposes_coverage_offsets(client, analyst):
 
 def test_seeded_exercise_is_available_for_demo(client, analyst):
     """The out-of-the-box demo must not depend on an evaluator preparing a file first."""
-    rows = client.get("/api/v1/scenarios", headers=analyst).json()
+    rows = client.get("/api/v1/exercises", headers=analyst).json()
     seeded = next((s for s in rows if s["code"] == "EX-ALPHA"), None)
     assert seeded is not None, "seed should provide a synthetic exercise"
     assert seeded["is_synthetic"] is True
@@ -242,9 +242,9 @@ def test_seeded_exercise_demonstrates_an_internal_gap(client, analyst):
     internal gap to display. Without this the only missing data in the demo would be
     a track that stops reporting, which a reviewer might read as "it left".
     """
-    rows = client.get("/api/v1/scenarios", headers=analyst).json()
+    rows = client.get("/api/v1/exercises", headers=analyst).json()
     seeded = next(s for s in rows if s["code"] == "EX-ALPHA")
-    timeline = client.get(f"/api/v1/scenarios/{seeded['id']}/timeline", headers=analyst).json()
+    timeline = client.get(f"/api/v1/exercises/{seeded['id']}/timeline", headers=analyst).json()
     by_ref = {t["track_ref"]: t for t in timeline["tracks"]}
 
     # Steady tracks show no irregular intervals at all.
@@ -254,7 +254,7 @@ def test_seeded_exercise_demonstrates_an_internal_gap(client, analyst):
     trk_c = by_ref["TRK-C"]
     assert trk_c["max_gap_s"] > 0
     detail = client.get(
-        f"/api/v1/scenarios/{seeded['id']}/tracks/{trk_c['track_id']}", headers=analyst
+        f"/api/v1/exercises/{seeded['id']}/tracks/{trk_c['track_id']}", headers=analyst
     ).json()
     gap = detail["gaps"][0]
     assert gap["gap_s"] == pytest.approx(trk_c["max_gap_s"], abs=0.5)
