@@ -1,12 +1,4 @@
-import {
-  IcOverview,
-  IcSource,
-  IcAI,
-  IcMap,
-  IcCase,
-  IcReplay,
-  IcAdmin,
-} from '../components/icons'
+import { IcExercise, IcReview, IcAudit, IcAdmin } from '../components/icons'
 
 export interface NavItem {
   to: string
@@ -16,13 +8,30 @@ export interface NavItem {
   description?: string
 }
 
+// Three surfaces. Everything the product does is one of: look at a recording, decide what
+// it shows, or check that the record of those decisions is intact.
 export const PRIMARY_NAV: NavItem[] = [
-  { to: '/', label: 'Home', key: 'home', icon: IcOverview, description: 'Overview and priorities' },
-  { to: '/data', label: 'Data', key: 'data', icon: IcSource, description: 'Add, inspect and validate records' },
-  { to: '/ask', label: 'Ask VEGA', key: 'ask', icon: IcAI, description: 'Natural-language intelligence and search' },
-  { to: '/explore', label: 'Explore', key: 'explore', icon: IcMap, description: 'Map, connections, records and timelines' },
-  { to: '/replay', label: 'Replay', key: 'replay', icon: IcReplay, description: 'Reconstruct a recorded airspace exercise and review it' },
-  { to: '/investigations', label: 'Investigations', key: 'investigations', icon: IcCase, description: 'Cases, evidence, findings and SITREPs' },
+  {
+    to: '/',
+    label: 'Exercises',
+    key: 'exercises',
+    icon: IcExercise,
+    description: 'Imported recordings, and what each one contains',
+  },
+  {
+    to: '/reviews',
+    label: 'Reviews',
+    key: 'reviews',
+    icon: IcReview,
+    description: 'Statements about an exercise, and the report they compile to',
+  },
+  {
+    to: '/audit',
+    label: 'Audit',
+    key: 'audit',
+    icon: IcAudit,
+    description: 'The hash-chained record of who did what',
+  },
 ]
 
 export const ADMIN_NAV: NavItem & { allowedRoles: string[] } = {
@@ -30,8 +39,8 @@ export const ADMIN_NAV: NavItem & { allowedRoles: string[] } = {
   label: 'Administration',
   key: 'admin',
   icon: IcAdmin,
-  description: 'Users, organisations, governance, audit and health',
-  allowedRoles: ['platform_admin', 'org_admin', 'data_admin', 'reviewer', 'auditor'],
+  description: 'Accounts, roles and clearances',
+  allowedRoles: ['platform_admin', 'org_admin', 'auditor'],
 }
 
 export function canAccessAdmin(role?: string | null): boolean {

@@ -1,91 +1,120 @@
-import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { useAuth } from '../store'
-import { canAccessAdmin } from '../navigation/navConfig'
-import { Card, Section, SyntheticBanner, Badge } from '../components/ui'
-import Admin from './Admin'
-import Governance from './Governance'
-import Audit from './Audit'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, fmtDate, roleLabel, ROLES, type AdminUser } from '../api'
+import { Badge, Card, Empty, ErrorBox, Section, Spinner } from '../components/ui'
+import { useAuth, useUI } from '../store'
+
+const CLEARANCES = ['INTERNAL', 'RESTRICTED', 'PROTECTED']
 
 export default function AdminPage() {
-  const [params, setParams] = useSearchParams()
-  const activeTab = (params.get('tab') as 'users' | 'orgs' | 'governance' | 'audit' | 'health') || 'users'
-  const user = useAuth((s) => s.user)
+  const qc = useQueryClient()
+  const notify = useUI((s) => s.notify)
+  const me = useAuth((s) => s.user)
 
-  // Strict role gate
-  const hasAccess = canAccessAdmin(user?.role)
+  const users = useQuery({
+    queryKey: ['admin-users'],
+    queryFn: () => api.get<AdminUser[]>('/admin/users'),
+  })
 
-  if (!hasAccess) {
-    return (
-      <Section
-        title="Administration (Restricted)"
-        sub="Governance, identity and security controls are restricted to authorized administrators and auditors."
-      >
-        <SyntheticBanner />
-        <Card title="Access Denied: Clearance Boundary Enforced">
-          <div className="banner crit" style={{ padding: '16px' }}>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>Administrative Clearance Required</div>
-              <p style={{ marginTop: 6, lineHeight: 1.6 }}>
-                Your current role (<strong>{user?.role || 'unassigned'}</strong>) does not have clearance
-                to access administration, user management, or security audit logs.
-              </p>
-              <div className="tiny muted" style={{ marginTop: 8 }}>
-                This access restriction is recorded in the platform audit trail under security policy §4.
-              </div>
-            </div>
-          </div>
-        </Card>
-      </Section>
-    )
-  }
+  const setRole = useMutation({
+    mutationFn: ({ id, role }: { id: string; role: string }) =>
+      api.patch(`/admin/users/${id}/role?role=${encodeURIComponent(role)}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-users'] })
+      notify('Role updated')
+    },
+    onError: (e: any) => notify(e.message),
+  })
+
+  const setClearance = useMutation({
+    mutationFn: ({ id, clearance }: { id: string; clearance: string }) =>
+      api.patch(`/admin/users/${id}/clearance?clearance=${encodeURIComponent(clearance)}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-users'] })
+      notify('Clearance updated')
+    },
+    onError: (e: any) => notify(e.message),
+  })
+
+  if (users.isLoading) return <Spinner label="Loading users…" />
+  if (users.error) return <ErrorBox error={users.error} />
 
   return (
     <Section
-      title="Platform Administration &amp; Governance"
-      sub="Identity management, tenant isolation, cryptographic audit verification, and platform health."
-      actions={<Badge tone="blue">Role: {user?.role}</Badge>}
+      title="Administration"
+      sub="Who may use the product, and at what clearance. Nothing here touches exercises or findings."
+      actions={<Badge tone="neutral">{users.data?.length ?? 0} accounts</Badge>}
     >
-      <SyntheticBanner />
+      {!users.data?.length ? (
+        <Empty>No accounts in scope.</Empty>
+      ) : (
+        <Card bodyStyle={{ padding: 0 }}>
+          <div className="tbl-wrap" style={{ border: 'none', borderRadius: 0 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Role</th>
+                  <th>Clearance</th>
+                  <th>Status</th>
+                  <th>Last sign-in</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.data.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <div style={{ color: 'var(--ink)' }}>{u.full_name}</div>
+                      <div className="tiny muted">{u.email}</div>
+                    </td>
+                    <td>
+                      <select
+                        className="input"
+                        style={{ width: 160, height: 26, fontSize: 11.5 }}
+                        value={u.role}
+                        onChange={(e) => setRole.mutate({ id: u.id, role: e.target.value })}
+                        aria-label={`Role for ${u.email}`}
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {roleLabel(r)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <select
+                        className="input"
+                        style={{ width: 130, height: 26, fontSize: 11.5 }}
+                        value={u.clearance}
+                        onChange={(e) => setClearance.mutate({ id: u.id, clearance: e.target.value })}
+                        aria-label={`Clearance for ${u.email}`}
+                      >
+                        {CLEARANCES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <Badge tone={u.is_active ? 'green' : 'red'}>
+                        {u.is_active ? 'active' : 'inactive'}
+                      </Badge>
+                    </td>
+                    <td className="tiny muted">{fmtDate(u.last_login_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
-      <div className="tabs">
-        <button
-          className={`tab${activeTab === 'users' ? ' active' : ''}`}
-          onClick={() => setParams({ tab: 'users' })}
-        >
-          Users &amp; Roles
-        </button>
-        <button
-          className={`tab${activeTab === 'orgs' ? ' active' : ''}`}
-          onClick={() => setParams({ tab: 'orgs' })}
-        >
-          Organisations &amp; Commands
-        </button>
-        <button
-          className={`tab${activeTab === 'governance' ? ' active' : ''}`}
-          onClick={() => setParams({ tab: 'governance' })}
-        >
-          Data Governance &amp; Clearance
-        </button>
-        <button
-          className={`tab${activeTab === 'audit' ? ' active' : ''}`}
-          onClick={() => setParams({ tab: 'audit' })}
-        >
-          Security &amp; Audit Log
-        </button>
-        <button
-          className={`tab${activeTab === 'health' ? ' active' : ''}`}
-          onClick={() => setParams({ tab: 'health' })}
-        >
-          Platform Health &amp; Connectors
-        </button>
+      <div className="tiny muted" style={{ marginTop: 12, maxWidth: '80ch', lineHeight: 1.6 }}>
+        Only a platform administrator may grant <span className="mono">platform_admin</span> or{' '}
+        <span className="mono">PROTECTED</span> clearance. The API enforces that even when this page
+        is bypassed — you are signed in as <span className="mono">{roleLabel(me?.role ?? '')}</span>.
       </div>
-
-      {activeTab === 'users' && <Admin defaultTab="users" />}
-      {activeTab === 'orgs' && <Admin defaultTab="users" showOrgsOnly />}
-      {activeTab === 'governance' && <Governance />}
-      {activeTab === 'audit' && <Audit />}
-      {activeTab === 'health' && <Admin defaultTab="system" />}
     </Section>
   )
 }

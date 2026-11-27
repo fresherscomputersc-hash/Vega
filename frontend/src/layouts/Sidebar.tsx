@@ -8,8 +8,8 @@ export default function Sidebar() {
 
   return (
     <aside className="sidebar">
-      <nav className="nav" aria-label="Main Navigation">
-        <div className="nav-section">Workspace</div>
+      <nav className="nav" aria-label="Main navigation">
+        <div className="nav-section">Review</div>
         {PRIMARY_NAV.map((it) => {
           const Icon = it.icon
           return (
@@ -28,21 +28,16 @@ export default function Sidebar() {
 
         {showAdmin && (
           <>
-            <div className="nav-divider" style={{ height: 1, background: 'var(--line)', margin: '14px 8px 8px' }} />
+            <div className="nav-divider" />
             <div className="nav-section">Governance</div>
-            {(() => {
-              const AdminIcon = ADMIN_NAV.icon
-              return (
-                <NavLink
-                  to={ADMIN_NAV.to}
-                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-                  title={ADMIN_NAV.description}
-                >
-                  <AdminIcon size={16} className="ico" />
-                  <span>{ADMIN_NAV.label}</span>
-                </NavLink>
-              )
-            })()}
+            <NavLink
+              to={ADMIN_NAV.to}
+              className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+              title={ADMIN_NAV.description}
+            >
+              <ADMIN_NAV.icon size={16} className="ico" />
+              <span>{ADMIN_NAV.label}</span>
+            </NavLink>
           </>
         )}
       </nav>
@@ -51,10 +46,10 @@ export default function Sidebar() {
         <div className="tiny muted">Classification ceiling</div>
         <div className="row gap6" style={{ marginTop: 4 }}>
           <span className="dot amber" />
-          <span className="tiny font-medium">INTERNAL · SYNTHETIC DATA</span>
+          <span className="tiny font-medium">INTERNAL · SYNTHETIC</span>
         </div>
-        <div className="tiny muted" style={{ marginTop: 6, fontFamily: 'var(--mono)' }}>
-          build 2.0.0 · IST
+        <div className="tiny muted mono" style={{ marginTop: 6 }}>
+          build 2.1.0
         </div>
       </div>
     </aside>

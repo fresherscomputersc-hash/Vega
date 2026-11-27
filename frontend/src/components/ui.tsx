@@ -28,17 +28,24 @@ export function KPI({ label, value, meta }: { label: string; value: React.ReactN
 }
 
 const TONE: Record<string, string> = {
-  confirmed: 'green', imported: 'blue', inferred: 'amber', unverified: 'red',
-  active: 'green', degraded: 'amber', under_maintenance: 'amber', offline: 'red',
-  low_stock: 'amber', in_progress: 'blue', open: 'blue', in_review: 'amber', closed: 'neutral',
+  open: 'blue', in_review: 'amber', closed: 'neutral',
+  pending: 'amber', approved: 'green', rejected: 'red', needs_revision: 'amber',
+  evidence: 'accent', conclusion: 'accent', assumption: 'neutral', hypothesis: 'neutral',
+  visible: 'green', stale: 'amber', not_yet_seen: 'neutral',
   critical: 'red', warning: 'amber', info: 'blue', healthy: 'green', error: 'red',
-  configured: 'neutral', pending: 'amber', approved: 'green', rejected: 'red',
-  needs_revision: 'amber', evidence: 'teal', hypothesis: 'amber', assumption: 'blue', conclusion: 'accent',
 }
 
-export function Badge({ children, tone }: { children: React.ReactNode; tone?: string }) {
-  const t = tone ?? TONE[String(children)] ?? 'neutral'
-  return <span className={`badge ${t}`}>{children}</span>
+/**
+ * A chip. `tone` picks the colour; `children` is the label. When no children are given the
+ * tone itself is shown, so `<Badge tone={review.status} />` renders "in_review" as a chip.
+ *
+ * Children are joined without a separator: `<Badge>{n} reporting</Badge>` passes an array of
+ * two nodes, and `String()` on that would render "1, reporting".
+ */
+export function Badge({ children, tone }: { children?: React.ReactNode; tone?: string }) {
+  const label = children ?? tone ?? 'neutral'
+  const t = tone ?? TONE[String(React.Children.toArray(label).join(''))] ?? 'neutral'
+  return <span className={`badge ${t}`}>{React.Children.toArray(label).join('').replace(/_/g, ' ')}</span>
 }
 
 export function Spinner({ label }: { label?: string }) {
@@ -62,7 +69,7 @@ export function SyntheticBanner() {
   return (
     <div className="banner warn" style={{ marginBottom: 14 }}>
       <span className="badge amber" style={{ flex: '0 0 auto' }}>SYNTHETIC DEMO</span>
-      <span>All records in this workspace are simulated for demonstration. No classified, personal or operational data is present.</span>
+      <span>All exercises in this workspace are simulated. No classified, personal or operational data is present.</span>
     </div>
   )
 }

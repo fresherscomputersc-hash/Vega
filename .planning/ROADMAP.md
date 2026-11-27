@@ -10,8 +10,8 @@ PS-1 surfaces on one design system.
 ## Phases
 
 - [x] **Phase 1: Backend cut** - Reduce the API to auth, exercises, reviews, audit, admin; reseed for PS-1
-- [ ] **Phase 2: Traceable findings and report** - Findings cite track/observation rows; compile a reviewed report
-- [ ] **Phase 3: Unified interface** - Four PS-1 pages on one design system, replacing 22 pages
+- [x] **Phase 2: Traceable findings and report** - Findings cite track/observation rows; compile a reviewed report
+- [x] **Phase 3: Unified interface** - Four PS-1 pages on one design system, replacing 22 pages
 
 ## Phase Details
 
@@ -41,8 +41,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 02-01: Citation schema and evidence gate
-- [ ] 02-02: Report compilation endpoint
+- [x] 02-01: Citation schema and evidence gate
+- [x] 02-02: Report compilation endpoint
 
 ### Phase 3: Unified interface
 **Goal**: One application with four PS-1 surfaces, on one design system, with no leftover pages.
@@ -56,14 +56,14 @@ Plans:
 **Plans**: 3 plans
 
 Plans:
-- [ ] 03-01: Design system rebuild on the near-black surface ladder
-- [ ] 03-02: Replay, Reviews and Report pages
-- [ ] 03-03: Audit page, nav rewrite, deletion of unused pages, verification
+- [x] 03-01: Design system rebuild on the near-black surface ladder
+- [x] 03-02: Replay, Reviews and Report pages
+- [x] 03-03: Audit page, nav rewrite, deletion of unused pages, verification
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Backend cut | 3/3 | Complete | 2026-11-27 |
-| 2. Traceable findings and report | 0/2 | Not started | - |
-| 3. Unified interface | 0/3 | Not started | - |
+| 2. Traceable findings and report | 2/2 | Complete | 2026-11-27 |
+| 3. Unified interface | 3/3 | Complete | 2026-11-27 |

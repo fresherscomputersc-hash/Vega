@@ -1,39 +1,62 @@
 import { useState } from 'react'
-import { api, roleLabel } from '../api'
+import { api } from '../api'
 import { useAuth } from '../store'
 import { IcChevron, IcEye, IcEyeOff, IcLock, IcShield } from '../components/icons'
 
 interface DemoAccount {
   email: string
   role: string
-  command: string
+  can: string
   clearance: 'PROTECTED' | 'RESTRICTED' | 'INTERNAL'
 }
 
 const DEMO_ACCOUNTS: DemoAccount[] = [
   {
     email: 'analyst@gotham-demo.in',
-    role: 'Lead Intelligence Officer',
-    command: 'Northern Tactical Command',
+    role: 'Analyst',
+    can: 'Imports exercises and records findings',
     clearance: 'RESTRICTED',
   },
   {
     email: 'reviewer@gotham-demo.in',
-    role: 'Operations Reviewer',
-    command: 'Flag Officer Authority',
+    role: 'Reviewer',
+    can: 'Decides findings, closes reviews, signs reports',
     clearance: 'RESTRICTED',
   },
   {
     email: 'admin@gotham-demo.in',
-    role: 'Command Administrator',
-    command: 'Integrated Defence Staff (HQ IDS)',
+    role: 'Administrator',
+    can: 'Accounts, roles and clearances',
     clearance: 'PROTECTED',
   },
   {
     email: 'disaster@gotham-demo.in',
-    role: 'Maritime Tactical Analyst',
-    command: 'Eastern Naval Command',
+    role: 'Second tenant',
+    can: 'Proves one tenant cannot see another',
     clearance: 'INTERNAL',
+  },
+]
+
+const FEATURES: { title: string; body: string; dot: string }[] = [
+  {
+    title: 'Recorded, not predicted',
+    body: 'Replay reconstructs the stored observations at any instant. It interpolates nothing and forecasts nothing.',
+    dot: 'amber',
+  },
+  {
+    title: 'Every statement cited',
+    body: 'A finding that asserts something must point at an observation row. A statement with a dead citation cannot be approved.',
+    dot: 'teal',
+  },
+  {
+    title: 'Gaps shown, not filled',
+    body: 'A track that stops reporting is marked stale or absent, so an incomplete picture reads as incomplete.',
+    dot: 'blue',
+  },
+  {
+    title: 'Tamper-evident record',
+    body: 'Each audit entry carries the hash of the row before it. Editing history breaks the chain.',
+    dot: 'green',
   },
 ]
 
@@ -64,7 +87,7 @@ export default function Login() {
       const me = await api.get<any>('/auth/me')
       setAuth(r.access_token, me)
     } catch (e: any) {
-      setErr(e.message ?? 'Invalid institutional credentials. Access attempt has been audited.')
+      setErr(e.message ?? 'Invalid credentials. The attempt has been recorded.')
     } finally {
       setBusy(false)
     }
@@ -77,192 +100,96 @@ export default function Login() {
   }
 
   return (
-    <div className="vega-login-root">
-      {/* -------------------- LEFT COLUMN: BRAND & PLATFORM OVERVIEW -------------------- */}
-      <section className="vega-login-left">
-        {/* Subtle SVG Topography and Tactical Coordinates Background */}
-        <div className="vega-grid-overlay" />
-        <svg
-          className="vega-topography-bg"
-          viewBox="0 0 1000 800"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M-50,200 C150,150 250,300 450,220 C650,140 750,280 950,200 C1050,160 1150,240 1200,210"
-            stroke="#8298AE"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M-50,320 C180,260 280,410 480,340 C680,270 780,390 980,320 C1080,280 1180,360 1200,330"
-            stroke="#8298AE"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M-50,440 C120,380 220,530 420,460 C620,390 720,510 920,440 C1020,400 1120,480 1200,450"
-            stroke="#8298AE"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M-50,560 C160,500 260,650 460,580 C660,510 760,630 960,560 C1060,520 1160,600 1200,570"
-            stroke="#8298AE"
-            strokeWidth="1.2"
-          />
-          <circle cx="480" cy="340" r="4" fill="#D5A13C" />
-          <circle cx="480" cy="340" r="16" stroke="#D5A13C" strokeWidth="0.8" strokeDasharray="3 3" />
-          <circle cx="780" cy="390" r="3" fill="#8298AE" />
-          <line x1="480" y1="20" x2="480" y2="780" stroke="#8298AE" strokeWidth="0.4" strokeDasharray="4 4" />
-          <line x1="20" y1="340" x2="980" y2="340" stroke="#8298AE" strokeWidth="0.4" strokeDasharray="4 4" />
-        </svg>
+    <div className="login-root">
+      <section className="login-left">
+        <div className="login-grid" />
 
-        {/* Top: Header branding & tactical coordinates */}
         <div style={{ position: 'relative', zIndex: 1 }}>
-          <div className="row between" style={{ marginBottom: 32, flexWrap: 'wrap', gap: 12 }}>
-            <div className="row gap12">
-              <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 3,
-                  border: '1px solid #D5A13C',
-                  background: 'rgba(213, 161, 60, 0.12)',
-                  display: 'grid',
-                  placeItems: 'center',
-                  color: '#D5A13C',
-                  fontWeight: 700,
-                  fontSize: 13,
-                  letterSpacing: '0.08em',
-                  boxShadow: '0 0 12px rgba(213, 161, 60, 0.2)',
-                }}
-              >
-                VD
+          <div className="row between" style={{ marginBottom: 34, flexWrap: 'wrap', gap: 12 }}>
+            <div className="row gap8">
+              <div className="brand-mark" style={{ width: 32, height: 32, fontSize: 13 }}>
+                V
               </div>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.18em', color: '#E9EEF4' }}>
-                  VEGA DEFENCE
-                </div>
-                <div style={{ fontSize: 10, letterSpacing: '0.08em', color: '#8298AE', marginTop: 1 }}>
-                  SOVEREIGN MILITARY INTELLIGENCE &amp; DECISION SUPPORT
-                </div>
+                <div className="brand-name">VEGA</div>
+                <div className="brand-sub">AIRSPACE EXERCISE REVIEW</div>
               </div>
             </div>
-
             <div
               className="row gap6"
               style={{
-                background: 'rgba(17, 29, 41, 0.8)',
-                border: '1px solid #1E2D3D',
-                borderRadius: 3,
-                padding: '4px 9px',
+                border: '1px solid var(--line)',
+                borderRadius: 'var(--r-sm)',
+                padding: '3px 8px',
                 fontSize: 10.5,
                 fontFamily: 'var(--mono)',
-                color: '#8298AE',
+                color: 'var(--ink-3)',
               }}
             >
               <span className="dot green" style={{ width: 5, height: 5 }} />
-              <span>GRID: 20°18'N 85°37'E // AIR-GAPPED DEMO</span>
+              <span>AIR-GAPPED DEMO</span>
             </div>
           </div>
 
-          {/* Main Headline */}
-          <div style={{ maxWidth: 580, marginTop: 24 }}>
+          <div style={{ maxWidth: 580 }}>
             <h1
               style={{
-                fontSize: 32,
+                fontSize: 30,
                 fontWeight: 600,
-                lineHeight: 1.25,
-                letterSpacing: '-0.01em',
-                color: '#E9EEF4',
-                margin: 0,
+                lineHeight: 1.28,
+                letterSpacing: '-0.02em',
+                color: 'var(--ink)',
               }}
             >
-              Clarity in complexity.
+              What the recording contains.
               <br />
-              <span style={{ color: '#D5A13C' }}>Confidence in decisions.</span>
+              <span style={{ color: 'var(--accent)' }}>And what it does not.</span>
             </h1>
             <p
               style={{
-                color: '#8298AE',
-                fontSize: 14,
-                lineHeight: 1.65,
+                color: 'var(--ink-3)',
+                fontSize: 13.5,
+                lineHeight: 1.7,
                 marginTop: 16,
                 maxWidth: 520,
               }}
             >
-              A unified intelligence environment for authorised defence institutions to integrate
-              information, examine evidence, understand complex situations and support informed
-              decisions.
+              Import a recorded airspace exercise, replay it second by second, record findings
+              against the observations you actually inspected, and compile a reviewed report where
+              every statement traces back to a stored row.
             </p>
           </div>
         </div>
 
-        {/* Middle: Four Feature Blocks */}
         <div
           className="grid g2"
-          style={{
-            maxWidth: 620,
-            margin: '36px 0',
-            position: 'relative',
-            zIndex: 1,
-            gap: 14,
-          }}
+          style={{ maxWidth: 620, margin: '34px 0', position: 'relative', zIndex: 1, gap: 12 }}
         >
-          <div className="vega-feature-card">
-            <div className="row gap8" style={{ marginBottom: 5 }}>
-              <span className="dot teal" style={{ width: 6, height: 6 }} />
-              <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.05em', color: '#E9EEF4' }}>
-                COMMAND ISOLATION
-              </span>
+          {FEATURES.map((f) => (
+            <div
+              key={f.title}
+              style={{
+                border: '1px solid var(--line)',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--surface-2)',
+                padding: '14px 16px',
+              }}
+            >
+              <div className="row gap8" style={{ marginBottom: 5 }}>
+                <span className={`dot ${f.dot}`} />
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)' }}>{f.title}</span>
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--ink-3)', lineHeight: 1.55 }}>{f.body}</div>
             </div>
-            <div style={{ fontSize: 11.5, color: '#8298AE', lineHeight: 1.5 }}>
-              Organisation-scoped information access enforced strictly at query layer.
-            </div>
-          </div>
-
-          <div className="vega-feature-card">
-            <div className="row gap8" style={{ marginBottom: 5 }}>
-              <span className="dot amber" style={{ width: 6, height: 6 }} />
-              <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.05em', color: '#E9EEF4' }}>
-                EVIDENCE INTEGRITY
-              </span>
-            </div>
-            <div style={{ fontSize: 11.5, color: '#8298AE', lineHeight: 1.5 }}>
-              Traceable supporting records and verified empirical citations for every claim.
-            </div>
-          </div>
-
-          <div className="vega-feature-card">
-            <div className="row gap8" style={{ marginBottom: 5 }}>
-              <span className="dot blue" style={{ width: 6, height: 6 }} />
-              <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.05em', color: '#E9EEF4' }}>
-                AUDIT TRANSPARENCY
-              </span>
-            </div>
-            <div style={{ fontSize: 11.5, color: '#8298AE', lineHeight: 1.5 }}>
-              Recorded institutional activities, tamper-evident cryptographic chains, and approvals.
-            </div>
-          </div>
-
-          <div className="vega-feature-card">
-            <div className="row gap8" style={{ marginBottom: 5 }}>
-              <span className="dot green" style={{ width: 6, height: 6 }} />
-              <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.05em', color: '#E9EEF4' }}>
-                CONTROLLED AUTHORITY
-              </span>
-            </div>
-            <div style={{ fontSize: 11.5, color: '#8298AE', lineHeight: 1.5 }}>
-              Permission-based institutional workflows requiring explicit reviewer sign-off.
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Bottom: Institutional Security Disclaimer */}
         <div
           style={{
             fontSize: 11,
-            color: '#55687A',
-            borderTop: '1px solid #1E2D3D',
-            paddingTop: 16,
+            color: 'var(--ink-4)',
+            borderTop: '1px solid var(--line)',
+            paddingTop: 14,
             position: 'relative',
             zIndex: 1,
             display: 'flex',
@@ -272,59 +199,50 @@ export default function Login() {
             gap: 8,
           }}
         >
-          <span>Demonstration environment. All operational records and military entities are synthetic.</span>
-          <span className="mono" style={{ fontSize: 10 }}>SECURITY LEVEL: CLASSIFIED-RESTRICTED</span>
+          <span>Demonstration environment. All exercises and tracks are synthetic.</span>
+          <span className="mono" style={{ fontSize: 10 }}>INTERNAL · SYNTHETIC</span>
         </div>
       </section>
 
-      {/* -------------------- RIGHT COLUMN: AUTHENTICATION CONSOLE -------------------- */}
-      <section className="vega-login-right">
-        <form className="vega-login-card" onSubmit={submit} aria-label="Institutional Authentication Form">
-          <div style={{ marginBottom: 24 }}>
+      <section className="login-right">
+        <form className="login-card" onSubmit={submit} aria-label="Sign in">
+          <div style={{ marginBottom: 22 }}>
             <div className="row gap8" style={{ marginBottom: 6 }}>
-              <IcShield size={16} style={{ color: '#D5A13C' }} />
-              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.12em', color: '#D5A13C', textTransform: 'uppercase' }}>
-                Defence Authentication Gateway
+              <IcShield size={15} style={{ color: 'var(--accent)' }} />
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  letterSpacing: '.1em',
+                  color: 'var(--accent)',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Exercise review sign-in
               </span>
             </div>
-            <h2 style={{ fontSize: 22, fontWeight: 600, color: '#E9EEF4', margin: '4px 0 0 0', letterSpacing: '-0.01em' }}>
+            <h2 style={{ fontSize: 21, fontWeight: 600, color: 'var(--ink)', letterSpacing: '-.01em' }}>
               Welcome to VEGA
             </h2>
-            <p style={{ fontSize: 12.5, color: '#8298AE', margin: '4px 0 0 0' }}>
-              Secure institutional access.
+            <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '4px 0 0 0' }}>
+              Sign in to open the exercise workspace.
             </p>
           </div>
 
-          {err && (
-            <div
-              style={{
-                padding: '10px 12px',
-                background: 'rgba(220, 38, 38, 0.1)',
-                border: '1px solid rgba(220, 38, 38, 0.3)',
-                borderRadius: 4,
-                color: '#f87171',
-                fontSize: 12,
-                marginBottom: 16,
-                lineHeight: 1.4,
-              }}
-            >
-              {err}
-            </div>
-          )}
+          {err && <div className="banner crit" style={{ marginBottom: 16 }}>{err}</div>}
 
-          {/* Email input */}
-          <div style={{ marginBottom: 16 }}>
-            <label className="vega-login-label" htmlFor="email">
-              Institutional email
+          <div style={{ marginBottom: 14 }}>
+            <label className="login-label" htmlFor="email">
+              Email
             </label>
-            <div className="vega-input-wrap">
+            <div className="login-input-wrap">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <rect width="20" height="16" x="2" y="4" rx="2" />
                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
               </svg>
               <input
                 id="email"
-                className="vega-login-input"
+                className="login-input"
                 type="email"
                 placeholder="officer@command.gov.in"
                 value={email}
@@ -335,16 +253,15 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Password input with visibility toggle */}
-          <div style={{ marginBottom: 20 }}>
-            <label className="vega-login-label" htmlFor="password">
+          <div style={{ marginBottom: 18 }}>
+            <label className="login-label" htmlFor="password">
               Password
             </label>
-            <div className="vega-input-wrap">
+            <div className="login-input-wrap">
               <IcLock size={15} />
               <input
                 id="password"
-                className="vega-login-input"
+                className="login-input"
                 type={showPassword ? 'text' : 'password'}
                 placeholder="••••••••••••"
                 value={password}
@@ -355,7 +272,7 @@ export default function Login() {
               />
               <button
                 type="button"
-                className="vega-input-toggle"
+                className="login-toggle"
                 onClick={() => setShowPassword((v) => !v)}
                 title={showPassword ? 'Hide password' : 'Show password'}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
@@ -365,132 +282,82 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Submit Sign In button */}
-          <button className="vega-login-btn" type="submit" disabled={busy}>
+          <button className="login-btn" type="submit" disabled={busy}>
             {busy ? (
               <>
-                <span className="spinner" style={{ width: 14, height: 14, borderTopColor: '#0B1118' }} />
-                <span>Verifying credentials…</span>
+                <span className="spinner" style={{ width: 14, height: 14, borderTopColor: 'var(--accent-ink)' }} />
+                <span>Signing in…</span>
               </>
             ) : (
               <span>Sign In</span>
             )}
           </button>
 
-          {/* Security statement */}
           <div
             style={{
-              marginTop: 18,
-              padding: '10px 12px',
-              background: 'rgba(17, 29, 41, 0.6)',
-              border: '1px solid #1E2D3D',
-              borderRadius: 4,
+              marginTop: 16,
+              padding: '9px 11px',
+              background: 'var(--surface-3)',
+              border: '1px solid var(--line)',
+              borderRadius: 'var(--r-md)',
               fontSize: 11,
-              color: '#8298AE',
-              lineHeight: 1.45,
+              color: 'var(--ink-3)',
+              lineHeight: 1.5,
               display: 'flex',
               gap: 8,
               alignItems: 'flex-start',
             }}
           >
-            <IcShield size={14} style={{ color: '#8298AE', flex: '0 0 auto', marginTop: 1 }} />
-            <span>Access is restricted to authorised institutional users. Authentication activity is logged.</span>
+            <IcShield size={14} style={{ color: 'var(--ink-4)', flex: '0 0 auto', marginTop: 1 }} />
+            <span>Access is restricted. Authentication and every subsequent action are recorded.</span>
           </div>
 
-          {/* -------------------- DEMONSTRATION IDENTITIES ACCORDION -------------------- */}
-          <div style={{ marginTop: 22 }}>
+          <div style={{ marginTop: 18 }}>
             <button
               type="button"
-              className="vega-demo-toggle"
+              className="login-demo-toggle"
               onClick={() => setShowDemo((v) => !v)}
               aria-expanded={showDemo}
             >
-              <div className="row gap6">
+              <span className="row gap6">
                 <span className="dot amber" style={{ width: 5, height: 5 }} />
-                <span style={{ fontWeight: 500 }}>View demonstration accounts</span>
-              </div>
-              <div
-                style={{
-                  transform: showDemo ? 'rotate(90deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.2s ease',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
+                <span>View demonstration accounts</span>
+              </span>
+              <span style={{ display: 'flex', transform: showDemo ? 'rotate(90deg)' : 'none' }}>
                 <IcChevron size={14} />
-              </div>
+              </span>
             </button>
 
             {showDemo && (
-              <div
-                style={{
-                  marginTop: 10,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  paddingTop: 4,
-                }}
-              >
+              <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {DEMO_ACCOUNTS.map((acc) => (
-                  <div
+                  <button
                     key={acc.email}
-                    className="vega-demo-card"
+                    type="button"
+                    className="login-demo-card"
                     onClick={() => handleSelectDemo(acc)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        handleSelectDemo(acc)
-                      }
-                    }}
                   >
                     <div className="row between">
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#E9EEF4' }}>
-                        {acc.role}
-                      </span>
-                      <span
-                        className={
-                          acc.clearance === 'PROTECTED'
-                            ? 'vega-badge-gold'
-                            : 'vega-badge-steel'
-                        }
-                      >
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)' }}>{acc.role}</span>
+                      <span className={acc.clearance === 'PROTECTED' ? 'badge-gold' : 'badge-steel'}>
                         {acc.clearance}
                       </span>
                     </div>
-                    <div style={{ fontSize: 11, color: '#8298AE', marginTop: 2 }}>
-                      {acc.command}
-                    </div>
-                    <div className="row between" style={{ marginTop: 6 }}>
-                      <code
-                        style={{
-                          fontSize: 10.5,
-                          fontFamily: 'var(--mono)',
-                          color: '#D5A13C',
-                        }}
-                      >
-                        {acc.email}
-                      </code>
-                      <span className="tiny" style={{ color: '#8298AE' }}>
-                        Click to select
-                      </span>
-                    </div>
-                  </div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>{acc.can}</div>
+                    <code
+                      style={{
+                        fontSize: 10.5,
+                        fontFamily: 'var(--mono)',
+                        color: 'var(--accent)',
+                        marginTop: 5,
+                      }}
+                    >
+                      {acc.email}
+                    </code>
+                  </button>
                 ))}
-
-                <div
-                  style={{
-                    fontSize: 10.5,
-                    color: '#55687A',
-                    marginTop: 6,
-                    lineHeight: 1.4,
-                  }}
-                >
-                  Shared demonstration password:{' '}
-                  <code style={{ fontFamily: 'var(--mono)', color: '#8298AE' }}>Gotham@2026</code>
-                  <br />
-                  In operational deployment, shared credentials are not permitted and multi-factor
-                  hardware tokens are enforced.
+                <div className="tiny muted" style={{ marginTop: 2 }}>
+                  All demo accounts use the password <span className="mono">Gotham@2026</span>.
                 </div>
               </div>
             )}

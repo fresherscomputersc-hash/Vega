@@ -27,36 +27,17 @@ export const useAuth = create<AuthState>()(
 )
 
 type UIState = {
-  panel: { kind: string; title: string; data: any } | null
-  openPanel: (p: { kind: string; title: string; data: any }) => void
-  closePanel: () => void
   toast: string | null
   notify: (m: string) => void
-  theme: 'light' | 'dark'
-  toggleTheme: () => void
 }
 
-const initialTheme = (typeof window !== 'undefined' && localStorage.getItem('vega-theme') === 'light') ? 'light' : 'dark'
-if (typeof document !== 'undefined') {
-  document.documentElement.setAttribute('data-theme', initialTheme)
-}
-
-export const useUI = create<UIState>((set, get) => ({
-  panel: null,
-  openPanel: (p) => set({ panel: p }),
-  closePanel: () => set({ panel: null }),
+// One mode, one surface stack. There is no drawer and no theme to switch, because
+// nothing in the product opens a drawer and a night-ops instrument does not need a
+// light mode half-finished beside it.
+export const useUI = create<UIState>((set) => ({
   toast: null,
   notify: (m) => {
     set({ toast: m })
     setTimeout(() => set({ toast: null }), 3200)
-  },
-  theme: initialTheme,
-  toggleTheme: () => {
-    const next = get().theme === 'dark' ? 'light' : 'dark'
-    if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', next)
-      localStorage.setItem('vega-theme', next)
-    }
-    set({ theme: next })
   },
 }))

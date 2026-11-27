@@ -1,93 +1,53 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import * as maplibregl from '../maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { api, fmtDate } from '../api'
+import {
+  api,
+  fmtDate,
+  fmtOffset,
+  CAN_WRITE,
+  type Exercise,
+  type ExerciseSummary,
+  type ImportResult,
+  type Replay,
+  type Review,
+  type Timeline,
+  type TrackDetail,
+  type TrackState,
+} from '../api'
 import { Badge, Card, Empty, ErrorBox, KPI, Section, Spinner } from '../components/ui'
-import { IcDownload, IcReport } from '../components/icons'
-import { useUI } from '../store'
+import { IcDownload, IcPlus } from '../components/icons'
+import { useAuth, useUI } from '../store'
 
-// Offline style, matching GeoPage: no external tiles or glyph requests.
+// Offline style: no external tiles or glyph requests, so the demo works air-gapped.
 const BASE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   name: 'VEGA Exercise Replay',
   sources: {},
-  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#0B1118' } }],
+  layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#010102' } }],
 }
 
-type TrackState = {
-  track_id: string
-  track_ref: string
-  label: string
-  platform_class: string
-  label_source: string
-  state: 'visible' | 'stale' | 'not_yet_seen'
-  latitude: number | null
-  longitude: number | null
-  altitude_m?: number | null
-  speed_mps?: number | null
-  heading_deg?: number | null
-  sensor?: string
-  confidence?: number
-  observed_at: string | null
-  age_s: number | null
+const STATE_TONE: Record<string, string> = {
+  visible: 'green',
+  stale: 'amber',
+  not_yet_seen: 'neutral',
 }
-
-type Replay = {
-  at: string
-  bounds: { start: string; end: string; observation_count: number }
-  tracks: TrackState[]
-  counts: { visible: number; stale: number; not_yet_seen: number }
-}
-
-type Timeline = {
-  start: string
-  end: string
-  duration_s: number
-  stale_after_s: number
-  tracks: {
-    track_id: string
-    track_ref: string
-    label: string
-    platform_class: string
-    label_source: string
-    observation_count: number
-    offsets_s: number[]
-    max_gap_s: number
-  }[]
-}
-
-type ScenarioRow = {
-  id: string
-  code: string
-  name: string
-  description: string
-  status: string
-  classification: string
-  source_file: string
-  is_synthetic: boolean
-  stale_after_s: number
-  created_by: string
-  created_at: string
-  track_count: number
-}
-
-const STATE_TONE: Record<string, string> = { visible: 'green', stale: 'amber', not_yet_seen: 'neutral' }
 const STATE_LABEL: Record<string, string> = {
   visible: 'reporting',
   stale: 'stale',
   not_yet_seen: 'not yet seen',
 }
 
-const fmtOffset = (seconds: number) => {
-  const s = Math.max(0, Math.round(seconds))
-  const m = Math.floor(s / 60)
-  return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-}
+const KINDS = ['evidence', 'conclusion', 'assumption', 'hypothesis'] as const
+const ASSERTING = new Set(['evidence', 'conclusion'])
 
 export default function ReplayPage() {
   const qc = useQueryClient()
   const notify = useUI((s) => s.notify)
+  const user = useAuth((s) => s.user)
+  const canWrite = CAN_WRITE(user?.role)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
@@ -98,33 +58,33 @@ export default function ReplayPage() {
   const [importCode, setImportCode] = useState('')
   const [importStale, setImportStale] = useState(30)
   const [importFile, setImportFile] = useState<File | null>(null)
-  const [importResult, setImportResult] = useState<any>(null)
+  const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [showImport, setShowImport] = useState(false)
 
-  const scenarios = useQuery({
-    queryKey: ['scenarios'],
-    queryFn: () => api.get<ScenarioRow[]>('/scenarios'),
+  const exercises = useQuery({
+    queryKey: ['exercises'],
+    queryFn: () => api.get<Exercise[]>('/exercises'),
   })
 
   // Select the first exercise once the list arrives, so the screen is never blank.
   useEffect(() => {
-    if (!selectedId && scenarios.data?.length) setSelectedId(scenarios.data[0].id)
-  }, [scenarios.data, selectedId])
+    if (!selectedId && exercises.data?.length) setSelectedId(exercises.data[0].id)
+  }, [exercises.data, selectedId])
 
   const detail = useQuery({
-    queryKey: ['scenario', selectedId],
-    queryFn: () => api.get<any>(`/scenarios/${selectedId}`),
+    queryKey: ['exercise', selectedId],
+    queryFn: () => api.get<ExerciseSummary>(`/exercises/${selectedId}`),
     enabled: !!selectedId,
   })
 
   const timeline = useQuery({
-    queryKey: ['scenario-timeline', selectedId],
-    queryFn: () => api.get<Timeline>(`/scenarios/${selectedId}/timeline`),
+    queryKey: ['exercise-timeline', selectedId],
+    queryFn: () => api.get<Timeline>(`/exercises/${selectedId}/timeline`),
     enabled: !!selectedId,
   })
 
   const duration = timeline.data?.duration_s ?? 0
-  const startMs = timeline.data ? new Date(timeline.data.start).getTime() : 0
+  const startMs = timeline.data?.start ? new Date(timeline.data.start).getTime() : 0
 
   // Reset the scrubber when the exercise changes.
   useEffect(() => {
@@ -132,42 +92,43 @@ export default function ReplayPage() {
     setQueryOffset(0)
     setPlaying(false)
     setInspected(null)
+    setSelectedObsId(null)
   }, [selectedId])
 
-  // The scrubber moves at pointer speed; the API is polled at a fixed cadence so a
-  // drag does not fire one request per pixel.
+  // The scrubber moves at pointer speed; the API is polled at a fixed cadence so a drag
+  // does not fire one request per pixel.
   const [queryOffset, setQueryOffset] = useState(0)
   useEffect(() => {
     const id = window.setTimeout(() => setQueryOffset(offset), 220)
     return () => window.clearTimeout(id)
   }, [offset])
 
-  // The replay instant is derived from the offset, so the picture is a pure function
-  // of (scenario, offset) — the same offset always yields the same frame.
+  // The replay instant is derived from the offset, so the picture is a pure function of
+  // (exercise, offset) — the same offset always yields the same frame.
   const atISO = useMemo(() => {
-    if (!timeline.data) return undefined
+    if (!timeline.data?.start) return undefined
     return new Date(startMs + queryOffset * 1000).toISOString()
   }, [timeline.data, startMs, queryOffset])
 
   const replay = useQuery({
-    queryKey: ['scenario-replay', selectedId, atISO],
-    queryFn: () => api.get<Replay>(`/scenarios/${selectedId}/replay?at=${encodeURIComponent(atISO!)}`),
+    queryKey: ['exercise-replay', selectedId, atISO],
+    queryFn: () => api.get<Replay>(`/exercises/${selectedId}/replay?at=${encodeURIComponent(atISO!)}`),
     enabled: !!selectedId && !!atISO,
-    // Scrubbing fires a request per position. Keeping the previous frame on screen
-    // avoids flashing "0 reporting", which would state something false while loading.
+    // Scrubbing fires a request per position. Keeping the previous frame on screen avoids
+    // flashing "0 reporting", which would state something false while loading.
     placeholderData: keepPreviousData,
   })
 
   const trackDetail = useQuery({
-    queryKey: ['scenario-track', selectedId, inspected],
-    queryFn: () => api.get<any>(`/scenarios/${selectedId}/tracks/${inspected}`),
+    queryKey: ['exercise-track', selectedId, inspected],
+    queryFn: () => api.get<TrackDetail>(`/exercises/${selectedId}/tracks/${inspected}`),
     enabled: !!selectedId && !!inspected,
   })
 
   // Playback advances the offset on a timer, not by re-requesting faster.
   useEffect(() => {
     if (!playing || duration <= 0) return
-    const tick = 100 // ms
+    const tick = 100
     const id = window.setInterval(() => {
       setOffset((prev) => {
         const next = prev + (tick / 1000) * speed
@@ -182,9 +143,9 @@ export default function ReplayPage() {
   }, [playing, duration, speed])
 
   // ---- map -------------------------------------------------------------
-  // A callback ref, not a mount-once effect: the page renders a loading state
-  // before the map container exists, so a `[]`-dependency effect would run while
-  // the ref is still null and never retry.
+  // A callback ref, not a mount-once effect: the page renders a loading state before the
+  // map container exists, so a `[]`-dependency effect would run while the ref is still
+  // null and never retry. This was a blank-map bug; do not "simplify" it.
   const [mapHost, setMapHost] = useState<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const [mapReady, setMapReady] = useState(false)
@@ -222,8 +183,8 @@ export default function ReplayPage() {
         source: 'tracks',
         paint: {
           'circle-radius': 15,
-          'circle-color': ['match', ['get', 'state'], 'stale', '#D5A13C', 'visible', '#5AA87A', '#8298AE'],
-          'circle-opacity': 0.14,
+          'circle-color': ['match', ['get', 'state'], 'stale', '#D5A13C', 'visible', '#5AA87A', '#62666D'],
+          'circle-opacity': 0.13,
         },
       })
       map.addLayer({
@@ -232,8 +193,8 @@ export default function ReplayPage() {
         source: 'tracks',
         paint: {
           'circle-radius': 6,
-          'circle-color': ['match', ['get', 'state'], 'stale', '#D5A13C', 'visible', '#5AA87A', '#8298AE'],
-          'circle-stroke-color': '#0B1118',
+          'circle-color': ['match', ['get', 'state'], 'stale', '#D5A13C', 'visible', '#5AA87A', '#62666D'],
+          'circle-stroke-color': '#010102',
           'circle-stroke-width': 2,
           'circle-opacity': ['match', ['get', 'state'], 'not_yet_seen', 0.35, 1],
         },
@@ -272,7 +233,8 @@ export default function ReplayPage() {
     src.setData({ type: 'FeatureCollection', features } as any)
   }, [replay.data, mapReady])
 
-  // Frame the exercise extent once per scenario, not on every frame (which would fight the user's pan).
+  // Frame the exercise extent once per exercise, not on every frame (which would fight
+  // the user's pan).
   const framedFor = useRef<string | null>(null)
   useEffect(() => {
     const map = mapRef.current
@@ -282,9 +244,7 @@ export default function ReplayPage() {
       .filter((t) => t.latitude != null && t.longitude != null)
       .map((t) => [t.longitude!, t.latitude!] as [number, number])
     if (!coords.length) return
-    // Use the whole recording's extent, so the view does not jump as tracks appear.
-    const timelineTracks = timeline.data?.tracks ?? []
-    if (!timelineTracks.length) return
+    if (!timeline.data?.tracks.length) return
     const lons = coords.map((c) => c[0])
     const lats = coords.map((c) => c[1])
     map.fitBounds(
@@ -306,19 +266,100 @@ export default function ReplayPage() {
       fd.append('name', importName || importFile.name)
       fd.append('code', importCode)
       fd.append('stale_after_s', String(importStale))
-      return api.upload<any>('/scenarios', fd)
+      return api.upload<ImportResult>('/exercises', fd)
     },
     onSuccess: (r) => {
       setImportResult(r)
       notify(`Imported ${r.rows_accepted} observations across ${r.tracks} tracks`)
-      qc.invalidateQueries({ queryKey: ['scenarios'] })
-      if (r.scenario_id) setSelectedId(r.scenario_id)
+      qc.invalidateQueries({ queryKey: ['exercises'] })
+      if (r.exercise_id) setSelectedId(r.exercise_id)
     },
     onError: (e: any) => notify(`Import failed: ${e.message}`),
   })
 
-  const selected = scenarios.data?.find((s) => s.id === selectedId)
+  // ---- finding capture -------------------------------------------------
+  // A finding is written where the observation was seen. Sending the analyst to another
+  // screen to write down what they just looked at is the friction that loses findings.
+  const [selectedObsId, setSelectedObsId] = useState<string | null>(null)
+  const [reviewId, setReviewId] = useState<string | null>(null)
+  const [newReviewTitle, setNewReviewTitle] = useState('')
+  const [findingTitle, setFindingTitle] = useState('')
+  const [findingKind, setFindingKind] = useState<string>('evidence')
+  const [findingConfidence, setFindingConfidence] = useState(0.6)
+  const [findingError, setFindingError] = useState<string | null>(null)
+
+  const reviews = useQuery({
+    queryKey: ['reviews-for-exercise', selectedId],
+    queryFn: () => api.get<Review[]>(`/reviews?exercise_id=${selectedId}`),
+    enabled: !!selectedId && canWrite,
+  })
+
+  useEffect(() => {
+    if (reviewId || !reviews.data) return
+    if (reviews.data.length) setReviewId(reviews.data[0].id)
+  }, [reviews.data, reviewId])
+
+  const selected = exercises.data?.find((e) => e.id === selectedId)
   const inspectedTrack = replay.data?.tracks.find((t) => t.track_id === inspected)
+  const observations = trackDetail.data?.observations ?? []
+
+  // Default the cited fix to the latest one at or before the replay instant. That is the
+  // observation the analyst is actually looking at, so it is the one a finding should cite.
+  useEffect(() => {
+    if (!observations.length) {
+      setSelectedObsId(null)
+      return
+    }
+    if (selectedObsId && observations.some((o) => o.id === selectedObsId)) return
+    const at = replay.data?.at ? new Date(replay.data.at).getTime() : null
+    let pick = observations[observations.length - 1]
+    if (at != null) {
+      const before = observations.filter((o) => new Date(o.observed_at).getTime() <= at)
+      if (before.length) pick = before[before.length - 1]
+    }
+    setSelectedObsId(pick.id)
+  }, [observations, replay.data?.at, selectedObsId])
+
+  const selectedObs = observations.find((o) => o.id === selectedObsId) ?? null
+
+  const createReview = useMutation({
+    mutationFn: () =>
+      api.post<Review>('/reviews', {
+        title: newReviewTitle || `${selected?.code || selected?.name || 'Exercise'} review`,
+        exercise_id: selectedId,
+      }),
+    onSuccess: (r) => {
+      setReviewId(r.id)
+      setNewReviewTitle('')
+      qc.invalidateQueries({ queryKey: ['reviews-for-exercise', selectedId] })
+      notify('Review opened for this exercise')
+    },
+    onError: (e: any) => setFindingError(e.message),
+  })
+
+  const addFinding = useMutation({
+    mutationFn: () => {
+      if (!reviewId) throw new Error('Open a review first')
+      const asserting = ASSERTING.has(findingKind)
+      return api.post(`/reviews/${reviewId}/findings`, {
+        title: findingTitle,
+        kind: findingKind,
+        confidence: findingConfidence,
+        evidence_refs:
+          asserting && selectedObsId ? [{ kind: 'observation', id: selectedObsId }] : [],
+      })
+    },
+    onSuccess: () => {
+      setFindingTitle('')
+      setFindingError(null)
+      notify('Finding recorded against this review')
+      qc.invalidateQueries({ queryKey: ['review', reviewId] })
+      qc.invalidateQueries({ queryKey: ['reviews'] })
+    },
+    // The gate's message is the product explaining itself. Keep it on screen rather than
+    // flashing it in a toast that disappears before it can be read.
+    onError: (e: any) => setFindingError(e.message),
+  })
 
   const downloadSummary = () => {
     if (!detail.data) return
@@ -331,8 +372,8 @@ export default function ReplayPage() {
     URL.revokeObjectURL(url)
   }
 
-  if (scenarios.isLoading) return <Spinner label="Loading exercises…" />
-  if (scenarios.error) return <ErrorBox error={scenarios.error} />
+  if (exercises.isLoading) return <Spinner label="Loading exercises…" />
+  if (exercises.error) return <ErrorBox error={exercises.error} />
 
   return (
     <Section
@@ -342,27 +383,30 @@ export default function ReplayPage() {
         <div className="row gap6">
           <select
             className="input"
-            style={{ width: 300 }}
+            style={{ width: 280 }}
             value={selectedId ?? ''}
             onChange={(e) => setSelectedId(e.target.value)}
+            aria-label="Exercise"
           >
-            {scenarios.data?.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.code ? `${s.code} — ` : ''}
-                {s.name}
+            {exercises.data?.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.code ? `${e.code} — ` : ''}
+                {e.name}
               </option>
             ))}
           </select>
-          <button className="btn sm" onClick={() => setShowImport((v) => !v)}>
-            {showImport ? 'Hide import' : 'Import exercise'}
-          </button>
+          {canWrite && (
+            <button className="btn sm" onClick={() => setShowImport((v) => !v)}>
+              {showImport ? 'Hide import' : 'Import exercise'}
+            </button>
+          )}
           <button className="btn sm" onClick={downloadSummary} disabled={!detail.data}>
             <IcDownload size={13} /> Summary
           </button>
         </div>
       }
     >
-      {showImport && (
+      {showImport && canWrite && (
         <Card title="Import an exercise file" style={{ marginBottom: 12 }}>
           <div className="grid g4">
             <div className="field">
@@ -411,9 +455,7 @@ export default function ReplayPage() {
             >
               {importMutation.isPending ? 'Importing…' : 'Import and open'}
             </button>
-            <span className="tiny muted">
-              Rows that cannot be read are reported, never silently dropped.
-            </span>
+            <span className="tiny muted">Rows that cannot be read are reported, never silently dropped.</span>
           </div>
           {importResult && (
             <div className="stack gap4" style={{ marginTop: 12 }}>
@@ -434,7 +476,7 @@ export default function ReplayPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {importResult.errors.map((e: any, i: number) => (
+                      {importResult.errors.map((e, i) => (
                         <tr key={i}>
                           <td className="mono tiny">{e.line}</td>
                           <td className="tiny">{e.reason}</td>
@@ -449,7 +491,7 @@ export default function ReplayPage() {
         </Card>
       )}
 
-      {!scenarios.data?.length ? (
+      {!exercises.data?.length ? (
         <Empty>
           No exercises yet. Import a recorded exercise file to review it — the format is one row per
           position report with a track reference, timestamp, latitude and longitude.
@@ -457,10 +499,26 @@ export default function ReplayPage() {
       ) : (
         <>
           <div className="grid g4" style={{ marginBottom: 12 }}>
-            <KPI label="Tracks" value={detail.data?.track_count ?? '—'} meta={`${detail.data?.labelled_track_count ?? 0} with a supplied label`} />
-            <KPI label="Observations" value={detail.data?.bounds?.observation_count ?? '—'} meta={`${duration ? fmtOffset(duration) : '—'} recorded`} />
-            <KPI label="Longest gap" value={detail.data?.longest_gap_s ? `${detail.data.longest_gap_s}s` : '—'} meta="per track" />
-            <KPI label="Stale threshold" value={`${selected?.stale_after_s ?? '—'}s`} meta="a fix older than this is shown as stale" />
+            <KPI
+              label="Tracks"
+              value={detail.data?.track_count ?? '—'}
+              meta={`${detail.data?.labelled_track_count ?? 0} with a supplied label`}
+            />
+            <KPI
+              label="Observations"
+              value={detail.data?.bounds?.observation_count ?? '—'}
+              meta={`${duration ? fmtOffset(duration) : '—'} recorded`}
+            />
+            <KPI
+              label="Longest gap"
+              value={detail.data?.longest_gap_s ? `${detail.data.longest_gap_s}s` : '—'}
+              meta="per track"
+            />
+            <KPI
+              label="Stale threshold"
+              value={`${selected?.stale_after_s ?? '—'}s`}
+              meta="a fix older than this is shown as stale"
+            />
           </div>
 
           <div className="grid g-2-1">
@@ -475,8 +533,8 @@ export default function ReplayPage() {
                 }
                 bodyStyle={{ padding: 0 }}
               >
-                <div className="map-shell" style={{ height: 380, minHeight: 320, border: 'none', borderRadius: 0 }}>
-                  <div ref={setMapHost} className="map-el" style={{ minHeight: 320 }} />
+                <div className="map-shell" style={{ height: 380, border: 'none', borderRadius: 0 }}>
+                  <div ref={setMapHost} className="map-el" />
                   {!mapReady && (
                     <div
                       style={{
@@ -484,14 +542,14 @@ export default function ReplayPage() {
                         inset: 0,
                         display: 'grid',
                         placeItems: 'center',
-                        background: 'var(--bg)',
+                        background: 'var(--canvas)',
                       }}
                     >
                       <Spinner label="Initialising replay map…" />
                     </div>
                   )}
                   <div className="map-legend">
-                    <div className="eyebrow" style={{ marginBottom: 5 }}>Track state</div>
+                    <div className="eyebrow" style={{ marginBottom: 4 }}>Track state</div>
                     <div className="legend-row">
                       <span className="legend-swatch" style={{ background: '#5AA87A' }} />
                       <span className="tiny">reporting</span>
@@ -501,28 +559,42 @@ export default function ReplayPage() {
                       <span className="tiny">stale</span>
                     </div>
                     <div className="legend-row">
-                      <span className="legend-swatch" style={{ background: '#8298AE' }} />
+                      <span className="legend-swatch" style={{ background: '#62666D' }} />
                       <span className="tiny">not yet seen</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Scrubber */}
                 <div style={{ padding: '12px 14px', borderTop: '1px solid var(--line)' }}>
                   <div className="row between" style={{ marginBottom: 6 }}>
                     <div className="row gap6">
-                      <button className="btn sm primary" onClick={() => setPlaying((v) => !v)} disabled={duration <= 0}>
+                      <button
+                        className="btn sm primary"
+                        onClick={() => setPlaying((v) => !v)}
+                        disabled={duration <= 0}
+                      >
                         {playing ? 'Pause' : 'Play'}
                       </button>
-                      <button className="btn sm" onClick={() => { setOffset(0); setPlaying(false) }}>Reset</button>
+                      <button
+                        className="btn sm"
+                        onClick={() => {
+                          setOffset(0)
+                          setPlaying(false)
+                        }}
+                      >
+                        Reset
+                      </button>
                       <select
                         className="input"
-                        style={{ width: 88 }}
+                        style={{ width: 84 }}
                         value={speed}
                         onChange={(e) => setSpeed(Number(e.target.value))}
+                        aria-label="Playback speed"
                       >
                         {[1, 2, 4, 8, 16].map((s) => (
-                          <option key={s} value={s}>{s}×</option>
+                          <option key={s} value={s}>
+                            {s}×
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -535,8 +607,11 @@ export default function ReplayPage() {
                     min={0}
                     max={Math.max(1, Math.round(duration))}
                     value={Math.round(offset)}
-                    onChange={(e) => { setOffset(Number(e.target.value)); setPlaying(false) }}
-                    style={{ width: '100%', accentColor: 'var(--accent)' }}
+                    onChange={(e) => {
+                      setOffset(Number(e.target.value))
+                      setPlaying(false)
+                    }}
+                    style={{ width: '100%' }}
                     aria-label="Replay position"
                   />
                   <div className="row gap6" style={{ marginTop: 8 }}>
@@ -547,7 +622,6 @@ export default function ReplayPage() {
                 </div>
               </Card>
 
-              {/* Coverage strip: where the recording has holes */}
               <Card
                 title="Recording coverage"
                 actions={<Badge tone="neutral">{timeline.data?.tracks.length ?? 0} tracks</Badge>}
@@ -570,16 +644,7 @@ export default function ReplayPage() {
                             </span>
                           </div>
                           <div
-                            style={{
-                              position: 'relative',
-                              height: 14,
-                              background: 'var(--panel-2)',
-                              border: '1px solid var(--line)',
-                              borderRadius: 2,
-                              marginTop: 3,
-                              overflow: 'hidden',
-                              cursor: 'pointer',
-                            }}
+                            className="coverage"
                             onClick={(e) => {
                               const box = e.currentTarget.getBoundingClientRect()
                               const ratio = (e.clientX - box.left) / box.width
@@ -591,28 +656,11 @@ export default function ReplayPage() {
                             {t.offsets_s.map((o, i) => (
                               <span
                                 key={i}
-                                style={{
-                                  position: 'absolute',
-                                  left: `${(o / d) * 100}%`,
-                                  top: 2,
-                                  width: 2,
-                                  height: 8,
-                                  background: '#5FB3A1',
-                                  opacity: 0.85,
-                                }}
+                                className="coverage-tick"
+                                style={{ left: `${(o / d) * 100}%` }}
                               />
                             ))}
-                            {/* current replay position */}
-                            <span
-                              style={{
-                                position: 'absolute',
-                                left: `${(offset / d) * 100}%`,
-                                top: 0,
-                                width: 1,
-                                height: '100%',
-                                background: 'var(--accent)',
-                              }}
-                            />
+                            <span className="coverage-head" style={{ left: `${(offset / d) * 100}%` }} />
                           </div>
                         </div>
                       )
@@ -627,12 +675,15 @@ export default function ReplayPage() {
             </div>
 
             <div className="stack gap12">
-              <Card title="Tracks at this instant" actions={<Badge tone="neutral">{replay.data?.tracks.length ?? 0}</Badge>}>
+              <Card
+                title="Tracks at this instant"
+                actions={<Badge tone="neutral">{replay.data?.tracks.length ?? 0}</Badge>}
+              >
                 {replay.isLoading ? (
                   <Spinner />
                 ) : (
                   <div className="stack gap4">
-                    {replay.data?.tracks.map((t) => (
+                    {replay.data?.tracks.map((t: TrackState) => (
                       <button
                         key={t.track_id}
                         className="row between"
@@ -640,15 +691,16 @@ export default function ReplayPage() {
                         style={{
                           width: '100%',
                           padding: '7px 8px',
-                          background: inspected === t.track_id ? 'var(--panel-2)' : 'transparent',
+                          background: inspected === t.track_id ? 'var(--surface-3)' : 'transparent',
                           border: '1px solid ' + (inspected === t.track_id ? 'var(--line-2)' : 'transparent'),
-                          borderRadius: 3,
+                          borderRadius: 6,
                           textAlign: 'left',
                           cursor: 'pointer',
+                          color: 'inherit',
                         }}
                       >
                         <span className="stack">
-                          <span className="tiny mono" style={{ color: 'var(--text)' }}>{t.track_ref}</span>
+                          <span className="tiny mono" style={{ color: 'var(--ink)' }}>{t.track_ref}</span>
                           <span className="tiny muted">{t.label}</span>
                         </span>
                         <span className="stack" style={{ alignItems: 'flex-end', gap: 3 }}>
@@ -682,20 +734,18 @@ export default function ReplayPage() {
                       <dt>Class</dt>
                       <dd>{trackDetail.data?.track.platform_class}</dd>
                       <dt>Fixes</dt>
-                      <dd>{trackDetail.data?.observation_count}</dd>
+                      <dd className="mono">{trackDetail.data?.observation_count}</dd>
                       <dt>First seen</dt>
-                      <dd className="tiny">{fmtDate(trackDetail.data?.observations?.[0]?.observed_at)}</dd>
+                      <dd className="tiny">{fmtDate(observations[0]?.observed_at)}</dd>
                       <dt>Last seen</dt>
-                      <dd className="tiny">
-                        {fmtDate(trackDetail.data?.observations?.[trackDetail.data.observations.length - 1]?.observed_at)}
-                      </dd>
+                      <dd className="tiny">{fmtDate(observations[observations.length - 1]?.observed_at)}</dd>
                     </dl>
 
-                    {trackDetail.data?.gaps?.length > 0 && (
+                    {trackDetail.data?.gaps?.length ? (
                       <>
                         <div className="eyebrow">Irregular intervals</div>
                         <div className="stack gap4">
-                          {trackDetail.data.gaps.slice(0, 6).map((g: any, i: number) => (
+                          {trackDetail.data.gaps.slice(0, 6).map((g, i) => (
                             <div key={i} className="row between tiny">
                               <span className="mono muted">{g.gap_s}s</span>
                               <span className="muted">{fmtDate(g.from)}</span>
@@ -707,7 +757,7 @@ export default function ReplayPage() {
                           are listed here.
                         </div>
                       </>
-                    )}
+                    ) : null}
 
                     {inspectedTrack?.state === 'stale' && (
                       <div className="banner warn" style={{ fontSize: 11 }}>
@@ -720,34 +770,178 @@ export default function ReplayPage() {
                         This track had not reported yet at the selected instant.
                       </div>
                     )}
+
+                    {/* ---- the fixes, so a finding can cite the one on screen ---- */}
+                    <div className="hr" />
+                    <div className="eyebrow">Recorded fixes</div>
+                    <div
+                      className="stack"
+                      style={{ maxHeight: 180, overflowY: 'auto', gap: 2 }}
+                    >
+                      {observations.map((o) => {
+                        const active = o.id === selectedObsId
+                        return (
+                          <button
+                            key={o.id}
+                            onClick={() => setSelectedObsId(o.id)}
+                            className="row between"
+                            style={{
+                              width: '100%',
+                              padding: '4px 6px',
+                              background: active ? 'var(--surface-3)' : 'transparent',
+                              border: '1px solid ' + (active ? 'var(--line-2)' : 'transparent'),
+                              borderRadius: 5,
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                              color: 'inherit',
+                            }}
+                          >
+                            <span className="tiny mono muted">
+                              {new Date(o.observed_at).toISOString().slice(11, 19)}Z
+                            </span>
+                            <span className="tiny mono muted">
+                              {o.latitude.toFixed(3)}, {o.longitude.toFixed(3)}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 )}
               </Card>
+
+              {/* ---- record a finding without leaving the recording ---- */}
+              {inspected && (
+                <Card
+                  title="Record a finding"
+                  actions={<Badge tone="neutral">{findingKind}</Badge>}
+                >
+                  {!canWrite ? (
+                    <div className="tiny muted">Read-only: your role cannot record findings.</div>
+                  ) : !reviewId ? (
+                    <div className="stack gap8">
+                      <div className="tiny muted">
+                        This exercise has no review yet. A finding belongs to a review, so open one
+                        first — it takes a title and nothing else.
+                      </div>
+                      <input
+                        className="input"
+                        value={newReviewTitle}
+                        onChange={(e) => setNewReviewTitle(e.target.value)}
+                        placeholder={`${selected?.code || 'Exercise'} review`}
+                      />
+                      <button
+                        className="btn sm primary"
+                        onClick={() => createReview.mutate()}
+                        disabled={createReview.isPending}
+                      >
+                        <IcPlus size={13} /> {createReview.isPending ? 'Opening…' : 'Open review'}
+                      </button>
+                      {findingError && <div className="banner crit">{findingError}</div>}
+                    </div>
+                  ) : (
+                    <div className="stack gap8">
+                      <div className="row between">
+                        <span className="tiny muted">
+                          {reviews.data?.find((r) => r.id === reviewId)?.title ?? 'Review'}
+                        </span>
+                        <Link className="tiny" to={`/reviews/${reviewId}`} style={{ color: 'var(--accent)' }}>
+                          Open review →
+                        </Link>
+                      </div>
+
+                      <div className="field">
+                        <span className="label">Statement</span>
+                        <textarea
+                          className="input"
+                          value={findingTitle}
+                          onChange={(e) => setFindingTitle(e.target.value)}
+                          placeholder="What does the recording show here?"
+                          rows={2}
+                        />
+                      </div>
+
+                      <div className="grid g2" style={{ gap: 8 }}>
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <span className="label">Kind</span>
+                          <select
+                            className="input"
+                            value={findingKind}
+                            onChange={(e) => setFindingKind(e.target.value)}
+                          >
+                            {KINDS.map((k) => (
+                              <option key={k} value={k}>
+                                {k}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <span className="label">Confidence {findingConfidence.toFixed(2)}</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={findingConfidence}
+                            onChange={(e) => setFindingConfidence(Number(e.target.value))}
+                            style={{ width: '100%' }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* The citation is pinned to the fix under inspection, and shown before
+                          submit so the analyst can see exactly what the statement will rest on. */}
+                      {ASSERTING.has(findingKind) ? (
+                        selectedObs ? (
+                          <div className="tiny mono muted">
+                            citing {inspectedTrack?.track_ref} ·{' '}
+                            {new Date(selectedObs.observed_at).toISOString().slice(11, 19)}Z ·{' '}
+                            {selectedObs.latitude.toFixed(3)}, {selectedObs.longitude.toFixed(3)}
+                          </div>
+                        ) : (
+                          <div className="banner warn" style={{ fontSize: 11 }}>
+                            Select a recorded fix above. An evidence or conclusion finding must cite one.
+                          </div>
+                        )
+                      ) : (
+                        <div className="tiny muted">
+                          Assumptions cite nothing and are marked as such in the report.
+                        </div>
+                      )}
+
+                      <button
+                        className="btn sm primary"
+                        onClick={() => addFinding.mutate()}
+                        disabled={
+                          addFinding.isPending ||
+                          !findingTitle.trim() ||
+                          (ASSERTING.has(findingKind) && !selectedObsId)
+                        }
+                      >
+                        {addFinding.isPending ? 'Recording…' : 'Record finding'}
+                      </button>
+
+                      {findingError && <div className="banner crit">{findingError}</div>}
+                    </div>
+                  )}
+                </Card>
+              )}
 
               {detail.data && (
                 <Card title="Exercise record">
                   <dl className="kv">
                     <dt>Code</dt>
-                    <dd className="mono">{detail.data.scenario.code || '—'}</dd>
+                    <dd className="mono">{detail.data.exercise.code || '—'}</dd>
                     <dt>Source file</dt>
-                    <dd className="tiny">{detail.data.scenario.source_file || '—'}</dd>
+                    <dd className="tiny">{detail.data.exercise.source_file || '—'}</dd>
                     <dt>Imported by</dt>
-                    <dd className="tiny">{detail.data.scenario.created_by || '—'}</dd>
+                    <dd className="tiny">{detail.data.exercise.created_by || '—'}</dd>
                     <dt>Window</dt>
                     <dd className="tiny">
                       {fmtDate(timeline.data?.start)} → {fmtDate(timeline.data?.end)}
                     </dd>
                   </dl>
-                  <div className="hr" />
-                  <button
-                    className="btn sm"
-                    style={{ width: '100%' }}
-                    onClick={() =>
-                      notify('Open Investigations to attach a reviewed finding citing this exercise.')
-                    }
-                  >
-                    <IcReport size={13} /> Record a finding
-                  </button>
                 </Card>
               )}
             </div>

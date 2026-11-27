@@ -38,93 +38,273 @@ export const api = {
   patch: <T,>(p: string, body?: unknown) =>
     request<T>(p, { method: 'PATCH', body: body === undefined ? undefined : JSON.stringify(body) }),
   upload: <T,>(p: string, form: FormData) => request<T>(p, { method: 'POST', body: form }),
+  /** Text response, used for the markdown report. */
+  text: async (p: string): Promise<string> => {
+    const token = useAuth.getState().token
+    const res = await fetch(`${BASE}${p}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status)
+    return res.text()
+  },
 }
 
-export type Overview = {
-  entities: number; relationships: number; datasets: number; documents: number
-  cases: number; open_cases: number
-  entities_by_type: Record<string, number>
-  entities_by_status: Record<string, number>
-  relationships_by_provenance: Record<string, number>
-  data_basis: string
-}
+// ---------------------------------------------------------------- exercises
 
-export type EntityRow = {
-  id: string; organization_id: string; entity_type: string; name: string
-  description: string; district: string; state: string; status: string
-  confidence: number; is_synthetic: boolean
-  classification?: string
-  latitude?: number
-  longitude?: number
-}
-
-export type Citation = {
-  id: string; kind: string; record_id: string; title: string
-  classification: string; synthetic: boolean; snippet: string; score: number
-}
-
-export type AIResult = {
-  answer: string; citations: Citation[]; confidence: number
-  insufficient_evidence: boolean
-  meta: { prompt_version: string; provider: string; retrieved: number; model_invoked: boolean }
-  conversation_id?: string
-}
-
-export type SearchHit = {
-  kind: string; id: string; title: string; snippet: string
-  classification: string; synthetic: boolean; score: number
-}
-
-export type ImpactEdge = {
+export type Exercise = {
   id: string
-  source_id: string
-  target_id: string
-  source_name: string
-  target_name: string
-  rel_type: string
-  provenance: string
-  confidence: number
-  evidence: string
-  source_ref: string
-  is_hypothesis: boolean
-}
-
-export type ImpactNode = {
-  id: string
+  code: string
   name: string
-  entity_type: string
-  district: string
-  state: string
+  description: string
   status: string
-  confidence: number
   classification: string
-  attributes?: Record<string, any>
-  hop_distance: number
-  path: ImpactEdge[]
-  path_confidence: number
-  is_hypothesis: boolean
+  exercise_at: string | null
+  source_file: string
+  is_synthetic: boolean
+  stale_after_s: number
+  created_by: string
+  created_at: string
+  track_count: number
 }
 
-export type ImpactResponse = {
-  root_entity: {
+export type TrackState = {
+  track_id: string
+  track_ref: string
+  label: string
+  platform_class: string
+  label_source: string
+  state: 'visible' | 'stale' | 'not_yet_seen'
+  latitude: number | null
+  longitude: number | null
+  altitude_m?: number | null
+  speed_mps?: number | null
+  sensor?: string
+  confidence?: number
+  observed_at: string | null
+  age_s: number | null
+}
+
+export type Replay = {
+  at: string
+  bounds: { start: string; end: string; observation_count: number }
+  tracks: TrackState[]
+  counts: { visible: number; stale: number; not_yet_seen: number }
+}
+
+export type TimelineTrack = {
+  track_id: string
+  track_ref: string
+  label: string
+  platform_class: string
+  label_source: string
+  observation_count: number
+  offsets_s: number[]
+  max_gap_s: number
+}
+
+export type Timeline = {
+  start: string | null
+  end: string | null
+  duration_s: number
+  stale_after_s: number
+  typical_interval_s: number
+  tracks: TimelineTrack[]
+}
+
+export type ObservationRow = {
+  id: string
+  observed_at: string
+  latitude: number
+  longitude: number
+  altitude_m: number | null
+  speed_mps: number | null
+  heading_deg: number | null
+  sensor: string
+  confidence: number
+}
+
+export type TrackDetail = {
+  track: {
     id: string
-    name: string
-    entity_type: string
-    district: string
-    state: string
-    status: string
-    confidence: number
-    classification: string
-    attributes?: Record<string, any>
+    track_ref: string
+    label: string
+    platform_class: string
+    label_source: string
   }
-  depth: number
-  direction: 'downstream' | 'upstream' | 'both'
-  total_affected: number
-  nodes: ImpactNode[]
-  edges: ImpactEdge[]
+  observations: ObservationRow[]
+  gaps: { from: string; to: string; gap_s: number }[]
+  typical_interval_s: number
+  observation_count: number
 }
 
-export const ROLES = ['platform_admin', 'org_admin', 'data_admin', 'analyst', 'reviewer', 'readonly', 'auditor']
+export type ExerciseSummary = {
+  exercise: {
+    id: string
+    code: string
+    name: string
+    status: string
+    stale_after_s: number
+    created_by: string
+    source_file: string
+    provenance: string | null
+  }
+  bounds: { start: string | null; end: string | null; observation_count: number }
+  track_count: number
+  labelled_track_count: number
+  unlabelled_track_count: number
+  tracks: {
+    track_ref: string
+    observations: number
+    first_seen: string
+    last_seen: string
+    span_s: number
+    max_gap_s: number
+  }[]
+  longest_gap_s: number
+  mean_gap_s: number
+}
+
+export type ImportResult = {
+  exercise_id: string
+  rows_accepted: number
+  rows_rejected: number
+  tracks: number
+  errors: { line: number; reason: string }[]
+}
+
+// ------------------------------------------------------------------ reviews
+
+export type CitationKind = 'observation' | 'track' | 'exercise'
+
+export type CitationRef = { kind: CitationKind; id: string }
+
+export type Review = {
+  id: string
+  organization_id: string
+  exercise_id: string | null
+  title: string
+  description: string
+  status: string
+  classification: string
+  created_by: string
+}
+
+export type Finding = {
+  id: string
+  title: string
+  description: string
+  kind: string
+  confidence: number
+  evidence_refs: (CitationRef | string)[]
+  reviewer_status: string
+  reviewed_by?: string
+  reviewed_at?: string | null
+  created_by?: string
+  created_at?: string
+}
+
+export type ReviewDetail = {
+  review: Review & { created_at: string }
+  findings: Finding[]
+}
+
+// ------------------------------------------------------------------- report
+
+export type Statement = {
+  id: string
+  title: string
+  description: string
+  kind: string
+  confidence: number
+  reviewer_status: string
+  reviewed_by: string
+  reviewed_at: string | null
+  created_by: string
+  traceable: boolean
+  citations: { resolved: any[]; unresolved: any[] }
+}
+
+export type Traceability = {
+  statements: number
+  traceable: number
+  untraceable: number
+  share: number
+  citations_total: number
+  citations_resolved: number
+  citations_unresolved: number
+  complete: boolean
+}
+
+export type Report = {
+  review: {
+    id: string
+    title: string
+    description: string
+    status: string
+    classification: string
+    created_by: string
+    created_at: string | null
+    exercise_id: string | null
+  }
+  exercise: {
+    id: string
+    code: string
+    name: string
+    source_file: string
+    is_synthetic: boolean
+    classification: string
+    window_start: string | null
+    window_end: string | null
+    observation_count: number
+    track_count: number
+    stale_after_s: number
+  } | null
+  generated_at: string
+  statements: Statement[]
+  traceability: Traceability
+  excluded: { pending: number; rejected: number; needs_revision: number }
+  signoff: { reviewers: string[]; last_reviewed_at: string | null }
+}
+
+// -------------------------------------------------------------------- audit
+
+export type AuditEvent = {
+  id: string
+  seq: number
+  action: string
+  resource: string
+  detail: string
+  user_id: string | null
+  ip_address: string | null
+  row_hash: string
+  prev_hash: string
+  created_at: string
+}
+
+export type ChainVerification = {
+  valid: boolean
+  checked: number
+  broken_at?: number | null
+  reason?: string | null
+}
+
+// -------------------------------------------------------------------- admin
+
+export type AdminUser = {
+  id: string
+  email: string
+  full_name: string
+  role: string
+  is_active: boolean
+  organization_id: string | null
+  clearance: string
+  mfa_enabled: boolean
+  last_login_at: string | null
+}
+
+// ------------------------------------------------------------------ helpers
+
+export const ROLES = ['platform_admin', 'org_admin', 'analyst', 'reviewer', 'readonly', 'auditor']
 
 export const roleLabel = (r: string) => r.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
@@ -132,6 +312,30 @@ export const fmtDate = (s?: string | null) =>
   s ? new Date(s).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '—'
 
 export const fmtDateShort = (s?: string | null) =>
-  s ? new Date(s).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+  s
+    ? new Date(s).toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '—'
 
-export const inr = (n: number) => new Intl.NumberFormat('en-IN').format(n)
+/** Seconds as mm:ss — the replay clock. */
+export const fmtOffset = (seconds: number) => {
+  const s = Math.max(0, Math.round(seconds))
+  const m = Math.floor(s / 60)
+  return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+/** A citation id is a uuid; show enough to recognise it without claiming to be a name. */
+export const shortId = (id: string) => (id.length > 10 ? `${id.slice(0, 8)}…` : id)
+
+export const CAN_WRITE = (role?: string | null) =>
+  !!role && ['platform_admin', 'org_admin', 'analyst', 'reviewer'].includes(role)
+
+export const CAN_REVIEW = (role?: string | null) =>
+  !!role && ['platform_admin', 'org_admin', 'reviewer'].includes(role)
+
+export const CAN_AUDIT = (role?: string | null) =>
+  !!role && ['platform_admin', 'org_admin', 'auditor'].includes(role)
