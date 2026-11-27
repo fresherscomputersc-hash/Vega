@@ -1,5 +1,6 @@
 from pydantic import BaseModel, EmailStr
-from typing import Optional
+from typing import Literal, Optional
+from datetime import datetime
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -41,6 +42,14 @@ class OrgOut(BaseModel):
     state: str
     is_active: bool
 
+# A citation names a stored row. It is the only kind of reference a finding may make,
+# because it is the only kind that can be resolved back to something a reviewer can look at.
+CitationKind = Literal["observation", "track", "exercise"]
+
+class CitationRef(BaseModel):
+    kind: CitationKind
+    id: str
+
 class ReviewCreate(BaseModel):
     title: str
     description: str = ""
@@ -62,6 +71,9 @@ class FindingCreate(BaseModel):
     description: str = ""
     kind: str = "evidence"
     confidence: float = 0.5
+    # Deliberately untyped: the router normalises both the citation form and a bare id, and
+    # answers 400 with a readable message rather than pydantic's 422. Validation still runs
+    # through CitationRef, so there is exactly one definition of a citation.
     evidence_refs: list = []
 
 class FindingOut(BaseModel):
@@ -73,3 +85,5 @@ class FindingOut(BaseModel):
     confidence: float
     evidence_refs: list
     reviewer_status: str
+    reviewed_by: str = ""
+    reviewed_at: Optional[datetime] = None

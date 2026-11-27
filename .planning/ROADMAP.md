@@ -9,7 +9,7 @@ PS-1 surfaces on one design system.
 
 ## Phases
 
-- [ ] **Phase 1: Backend cut** - Reduce the API to auth, exercises, reviews, audit, admin; reseed for PS-1
+- [x] **Phase 1: Backend cut** - Reduce the API to auth, exercises, reviews, audit, admin; reseed for PS-1
 - [ ] **Phase 2: Traceable findings and report** - Findings cite track/observation rows; compile a reviewed report
 - [ ] **Phase 3: Unified interface** - Four PS-1 pages on one design system, replacing 22 pages
 
@@ -26,9 +26,9 @@ PS-1 surfaces on one design system.
 **Plans**: 3 plans
 
 Plans:
-- [ ] 01-01: Prune models, services and schemas to the PS-1 spine
-- [ ] 01-02: Reduce routers and app wiring; add the slim audit router
-- [ ] 01-03: Reseed for PS-1 and retarget the test suite
+- [x] 01-01: Prune models, services and schemas to the PS-1 spine
+- [x] 01-02: Reduce routers and app wiring; add the slim audit router
+- [x] 01-03: Reseed for PS-1 and retarget the test suite
 
 ### Phase 2: Traceable findings and report
 **Goal**: Every report statement resolves to a stored observation line.
@@ -64,6 +64,6 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Backend cut | 0/3 | Not started | - |
+| 1. Backend cut | 3/3 | Complete | 2026-11-27 |
 | 2. Traceable findings and report | 0/2 | Not started | - |
 | 3. Unified interface | 0/3 | Not started | - |
