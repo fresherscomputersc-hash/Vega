@@ -1,5 +1,7 @@
 {
-  "name": "gotham-india-ui",
+  "name": "vega-ui",
+  "version": "2.0.0",
+  "private": true,
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b --noCheck && vite build",

@@ -1,133 +1,168 @@
-# Testing Strategy and Executed Results
+# Testing
 
-## Current run — 2026-11-27 (PS-1 replay capability added)
+## Current run — 2026-11-27
 
-**Commands:**
-- `cd backend && python -m pytest tests -q` → **83 passed in 94.5 s** (SQLite)
-- `cd backend && python -m tests.eval_ai` → groundedness 0.73, unsupported-claim rate 0.00 (unchanged)
-- `cd frontend && npx tsc --noEmit && npm run build` → clean; production bundle emits the MapLibre worker
-- `cd frontend && node e2e/smoke.mjs` → **24/24 browser checks passed** against the built app on port 8099
+| Command | Result |
+|---|---|
+| `cd backend && python -m pytest -q` | **49 passed** (SQLite) |
+| `cd frontend && npx tsc --noEmit` | clean |
+| `cd frontend && npm run build` | clean — 90 modules, no `echarts` in the bundle |
+| `cd frontend && node e2e/smoke.mjs` | **39/39 checks**, 0 console errors, 0 unexpected 4xx/5xx |
 
-What changed since the 2026-11-12 run below:
-- `tests/test_scenarios.py` — 13 tests for exercise import, deterministic replay, staleness, gap
-  semantics, tenancy, malformed rows and audit.
-- `tests/test_migrations.py` — 3 tests that run the real `alembic upgrade head` against a throwaway
-  database and fail if the models and the migration diverge. **Mutation-checked**: adding an
-  un-migrated column to `Scenario` makes it fail with `model-only={'drift_probe'}`.
-- `e2e/smoke.mjs` was rewritten. It had been asserting against navigation labels and copy that no
-  longer existed, so it could not have passed; it now drives the real sections and covers the replay
-  scrubber, the in-gap stale state and the track-gap panel.
+The browser suite was run **twice against the same database** to prove it is re-runnable. Findings
+are append-only, so a naive suite would try to approve a finding a previous run had already
+decided; each run now writes a statement tagged with its own run id and approves that one.
 
-**Not re-run:** the PostgreSQL leg. No Postgres instance was available in this environment, so the
-83-test figure is SQLite only. The 2026-11-12 Postgres figure below covered 61 tests and does not
-include the scenario tables. Recorded as KI-26 rather than carried forward.
+**Not re-run: the PostgreSQL leg.** No Postgres instance was available in this environment, so the
+49-test figure is SQLite only. Recorded as KI-26 rather than carried forward as if it had been
+done.
 
 ---
 
-## Historical run — 2026-11-12
+## 1. Backend suite — 49 tests
 
-**Executed:** 2026-11-12, Python 3.13.16.
-**Commands:**
-- `cd backend && python -m pytest tests -q` → **61 passed in 19.4 s** (SQLite)
-- `GOTHAM_TEST_DB_URL="postgresql+psycopg://gotham:gotham_dev_pw@127.0.0.1:5432/gotham_test" python -m pytest tests -q` → **61 passed in 20.8 s** (PostgreSQL 17 + PostGIS)
-- `cd frontend && npm run e2e` → **27/27 browser checks passed** (Playwright, headless Chromium)
-- `python -m tests.scale --rows 1000000` + `python -m tests.bench_scale` → published in `docs/SCALE.md`
+### `tests/test_exercises.py` — 13 tests
 
-At that time the suite ran green against **both** backends, and the PostgreSQL run was not a smoke test:
-it exercised PostGIS predicates, trigram blocking, `pg_dump`/`pg_restore` parity and the JSON/array
-column types. Those figures cover the 61 tests that existed then; they do not cover the scenario tables
-added on 2026-11-27 (see KI-26).
+The PS-1 core: import, replay, gaps, tenancy, audit.
 
-No test in this document is aspirational — every row below was executed in this environment.
+| Test | What it pins |
+|---|---|
+| `test_import_reports_counts_and_provenance` | Rows supplied / accepted / rejected, track count and window are returned, not guessed |
+| `test_replay_is_deterministic_for_same_instant` | The same instant produces a byte-identical picture — the property the whole review rests on |
+| `test_replay_flags_stale_and_not_yet_seen` | Tracks past `stale_after_s` are `stale`; tracks with no fix yet are `not_yet_seen` |
+| `test_track_timeline_reports_recorded_gap` | A recorded hole is reported as a gap, not interpolated across |
+| `test_supplied_label_is_never_inferred` | `platform_class` is echoed as supplied; a missing label stays `unknown`. Fails if inference is ever added |
+| `test_bad_rows_are_reported_not_dropped` | Malformed rows come back with line number and reason |
+| `test_unusable_file_is_rejected_cleanly` | A wholly unusable file is a 400, not a 500 |
+| `test_replay_rejects_invalid_timestamp` | Non-ISO `at` is refused |
+| `test_cross_tenant_cannot_read_exercise` | 404, not 403 — existence is not disclosed |
+| `test_import_and_replay_are_audited` | Both write to the hash-chained log |
+| `test_timeline_exposes_coverage_offsets` | Per-track tick offsets, for drawing holes |
+| `test_seeded_exercise_is_available_for_demo` | `EX-ALPHA` exists after seed |
+| `test_seeded_exercise_demonstrates_an_internal_gap` | The seeded 135 s hole is really there |
 
-## 1. Mandated scenario coverage
+### `tests/test_report.py` — 11 tests
 
-| # | Required scenario | Test | Assertion |
-|---|---|---|---|
-| 1 | Unauthorised users cannot access protected records | `test_01_unauthenticated_access_denied`, `test_01b_invalid_token_denied` | 401 on six protected routes with no/forged token |
-| 2 | One tenant cannot access another tenant's information | `test_02_tenant_isolation_entities`, `test_02b_cross_tenant_entity_fetch_denied`, `test_02c_cross_tenant_case_denied` | disjoint result sets; 404 across tenants |
-| 3 | Restricted fields not exposed through APIs | `test_03_restricted_fields_not_exposed` | no password hashes; connector secrets stripped; analyst refused user enumeration |
-| 4 | Document uploads validated | `test_04_document_upload_validation` | `.exe` → 400; `.txt` accepted with extracted characters |
-| 5 | Malformed files do not crash ingestion | `test_05_malformed_files_do_not_crash` | malformed JSON/CSV/XLSX/XML → 400/422, API healthy afterwards |
-| 6 | Failed connectors recover appropriately | `test_06_connector_failure_and_recovery` | failure → 400 + `dataset.ingest_failed` audit; retry succeeds |
-| 7 | Duplicate records detected | `test_07_duplicate_detection` | second identical ingest creates 0 entities, skips 1 duplicate |
-| 8 | Data provenance preserved | `test_08_provenance_preserved` | source file, dataset id, ingest timestamp, validation status retained |
-| 9 | Graph relationships have evidence | `test_09_relationships_require_evidence`, `test_09b_invalid_provenance_rejected` | evidence-free and invalid-provenance links refused |
-| 10 | AI responses cite source records | `test_10_ai_answers_cite_sources`, `test_10b_ai_refuses_without_evidence`, `test_10c_prompt_injection_text_is_not_executed` | `[E#]` markers resolve; refusal on no evidence; injected instructions never executed |
-| 11 | AI cannot access restricted information | `test_11_ai_cannot_reach_other_tenant` | other tenant receives `insufficient_evidence` with zero citations |
-| 12 | Search respects permissions | `test_12_search_respects_permissions` | analyst 4+ hits, other tenant 0 hits |
-| 13 | Audit events recorded | `test_13_audit_events_recorded`, `test_13b_rate_limit_on_login` | login + search events present; analyst refused audit; 429 on brute force |
-| 14 | Database migrations work | `test_14_schema_and_migrations`, `test_14b_alembic_migration_applies_cleanly` | required tables/FKs present; `alembic upgrade head` on empty DB reproduces schema |
-| 15 | Backup restoration succeeds | `test_15_backup_and_restore` | SQLite online-backup snapshot restored with matching entity count and non-zero audit rows |
-| 16 | Critical workflows work end-to-end | `test_16_end_to_end_analytical_workflow` | ingest → entity → relationship → case → finding → reviewer approval → AI citation → case reflects approval |
+The evidence gate and the report.
 
-Additional: `test_swagger_and_openapi_available` verifies OpenAPI generation for the documented namespaces.
+| Test | What it pins |
+|---|---|
+| `test_only_approved_statements_enter_the_report` | Pending and rejected findings stay out |
+| `test_statement_carries_the_verbatim_stored_row` | The cited row's fields are printed, not summarised |
+| `test_traceability_arithmetic_for_a_fully_cited_report` | n of n, 100% |
+| `test_partial_traceability_is_reported_not_hidden` | A partially resolving statement is *untraceable*, and the report says so |
+| `test_another_tenant_gets_404_from_the_report` | Tenant scoping reaches the report |
+| `test_empty_review_reports_a_full_share_not_a_zero` | An empty review is not a 0% failure |
+| `test_markdown_carries_the_share_and_the_statement` | The `.md` export carries the same figures |
+| `test_analyst_may_not_preview_undecided_statements` | Undecided statements are not leaked to a non-reviewer |
+| `test_seeded_review_compiles` | The seeded review compiles end to end |
+| `test_a_review_cannot_close_around_an_undecided_assertion` | The close gate |
+| `test_analyst_cannot_change_review_status` | Role gate on the status transition |
 
-## 1a. Phase-A/B capability tests (`tests/test_abac_and_resolution.py`, 8 tests)
+### `tests/test_security.py` — 12 tests
 
-| Capability | Test | Assertion |
-|---|---|---|
-| Clearance-scoped visibility | `test_clearance_scopes_entity_visibility` | analyst sees only INTERNAL; admin sees PROTECTED |
-| Above-clearance reads are indistinguishable from absent | `test_above_clearance_fetch_is_404_not_403` | 404, not 403 — existence is not disclosed |
-| Clearance changes are auditable | `test_clearance_change_is_audited_and_scoped` | admin action recorded; analyst refused the endpoint |
-| Field-level redaction by purpose | `test_field_redaction_requires_purpose_and_clearance` | contact field hidden without purpose, revealed with a permitted purpose and sufficient clearance |
-| Audit tamper detection | `test_audit_chain_verifies_and_detects_tampering` | chain verifies; a single mutated row makes `valid=false` with `broken_at` |
-| MFA end-to-end | `test_mfa_enrollment_and_login_enforcement` | enrolment, activation, wrong-code rejection, password-only rejection, TOTP login |
-| Entity resolution + merge RBAC | `test_entity_resolution_candidates_and_merge` | candidates scored with reasons; analyst refused merge; reviewer merge re-points relationships |
-| Spatial proximity | `test_spatial_proximity_query` | radius search returns ordered distances; engine reported per backend |
-| Job retry and dead-letter | `test_job_dead_letter_after_retries` | bounded attempts, backoff, terminal `dead_letter` state |
+| Test | What it pins |
+|---|---|
+| `test_every_product_endpoint_requires_a_token` | No anonymous access |
+| `test_invalid_token_is_rejected` | Forged tokens refused |
+| `test_cross_tenant_cannot_read_exercise` | Tenant isolation |
+| `test_audit_chain_verifies` | The hash chain validates |
+| `test_audit_list_is_tenant_scoped` | The audit log is scoped too |
+| `test_finding_cannot_cite_another_tenants_observation` | A citation cannot reach across tenants |
+| `test_uncited_conclusion_is_refused` | An assertion with no citation is refused |
+| `test_unknown_citation_kind_is_refused` | Only `exercise` / `observation` / `track` |
+| `test_approval_requires_a_resolvable_citation` | Approval refuses a citation that does not resolve |
+| `test_cited_finding_can_be_approved_and_carries_its_rows` | The happy path returns the rows |
+| `test_bare_string_citation_is_read_as_an_observation` | Legacy string citations still mean an observation |
+| `test_seeded_review_exists_and_its_citation_resolves` | The seed is internally consistent |
 
-## 1b. Route matrix (`tests/test_route_matrix.py`, 26 parametrised cases)
+### `tests/test_migrations.py` — 5 tests
 
-Every GET endpoint in the OpenAPI schema that takes no path parameters is called with an analyst identity and
-must return a non-5xx status. This exists because `/api/v1/graph` returned 500 for an entire development
-session after `scope_query` learned about classification — a bug no scenario test covered. The matrix is
-generated from the schema, so new endpoints are covered automatically the moment they are registered.
-`test_connector_sdk_catalog_and_honest_health` proves the connector SDK runs implemented kinds and refuses
-credential-bound ones instead of reporting fake health.
+Runs the real `alembic upgrade head` against a throwaway database.
+
+| Test | What it pins |
+|---|---|
+| `test_migration_creates_the_product_tables` | The eight tables exist |
+| `test_migration_creates_nothing_else` | The removed capabilities' tables are **absent** — a table no endpoint serves is the clearest evidence the product is still the old one |
+| `test_migrated_schema_matches_the_models` | A model column with no migration fails here |
+| `test_replay_queries_run_on_a_migrated_database` | The replay query works on the migrated schema, not just the `create_all` one |
+| `test_migration_downgrades_cleanly` | Round-trip |
+
+### `tests/test_route_matrix.py` — 1 parametrised test
+
+Every parameterless GET in the OpenAPI schema is called with an analyst identity and must return
+non-5xx. Generated from the schema, so a newly registered endpoint is covered the moment it exists.
+
+---
 
 ## 2. Test design
 
-- **Fixtures**: `conftest.py` creates a temp directory per session, points `DATABASE_URL` at it, seeds the synthetic
-  dataset, and exposes role-based tokens (analyst, reviewer, admin, other-tenant analyst).
-- **Isolation**: tests never touch the development database; ordering is not relied upon except for seed data.
-- **Negative-first**: most assertions are about refusal — 401/403/404/400 — because the platform's value is
-  bounded by what it refuses to do.
+- **Fixtures**: `conftest.py` points `DATABASE_URL` at a temp directory per session, builds the
+  schema, seeds it, and exposes role-based tokens (analyst, reviewer, admin, other-tenant analyst).
+- **Isolation**: tests never touch the development database.
+- **Negative-first**: most assertions are about refusal — 401/403/404/400 — because the product's
+  value is bounded by what it refuses to do. An uncited assertion, a cross-tenant citation and a
+  close around an undecided finding are all asserted as refusals.
 
-## 3. Browser end-to-end (executed)
+---
 
-`frontend/e2e/smoke.mjs` (Playwright + headless Chromium) drives the real application against the running
-API and asserts 24 behaviours: sign-in, every primary section, replay scrubber states (start / complete /
-in-gap / end), the seeded mid-track gap, MapLibre canvas + feature count, assistant answer with citations
-naming the cited record, ranked search hits, sign-out, and zero uncaught browser errors / unexpected
-failed requests.
+## 3. Browser end-to-end — 39 checks
+
+`frontend/e2e/smoke.mjs` (Playwright + headless Chromium) drives the real application against a
+running stack and rehearses the one story the product tells:
 
 ```
-cd frontend && npm run e2e       # 24/24 checks passed
+sign in → replay → scrub four positions → no false zero → TRK-C gap →
+record a finding from replay → reviews → reviewer approves in a second context →
+report traceability → print media → authenticated .md export → audit chain verify → sign out
 ```
 
-The script was rewritten on 2026-11-27: it previously asserted navigation labels and page copy that had
-been removed when the console was restructured, so every section check would have failed. It now reads
-the live section headings.
+```bash
+cd frontend && node e2e/smoke.mjs      # 39/39
+```
 
-Screenshots captured during the run are written to `frontend/e2e/screenshots/` (copies in `docs/screenshots/`).
-HTTP 403 responses from role-restricted panels are expected and are asserted as such, not suppressed.
+Assertions are on DOM text and counts, never on pixels.
+
+**Counts asserted against seeded ground truth.** `EX-ALPHA` is a 405 s window with a 30 s median
+cadence; `TRK-A` reports 0–330 s, `TRK-B` stops after 180 s, `TRK-C` has a 135 s hole between
+135 s and 270 s. The four scrub positions therefore yield `1/0/2`, `3/0/0`, `2/1/0`, `1/2/0`.
+These were verified independently against the API before the browser run, not copied from a
+previous pass.
+
+**Two checks found real defects, which is why they stay:**
+
+1. *Console-error and failed-request checks* found a MapLibre worker 404 — a blank map with no
+   other symptom.
+2. *The count assertions* found that `Badge` rendered `"1, reporting"`: `String()` on React's
+   children array inserts commas. Every count chip in the product was wrong, and the typecheck
+   could not see it.
+
+Screenshots from the run are written to `frontend/e2e/screenshots/`. A 401/403 from a
+role-restricted surface is expected product behaviour and is classified as such, not suppressed.
+
+---
 
 ## 4. Not yet covered (honest gaps)
 
-- Frontend unit/component tests (browser E2E only).
-- Concurrency and load testing (single-client benchmark only).
-- PostgreSQL re-run after the PS-1 work. It was executed on 2026-11-12 (61 tests, PostGIS, pg_dump
-  parity) but has not been re-run since the scenario tables were added — KI-26.
-- Accessibility audit with assistive technology.
-- Fault injection on the database or object store.
+- **PostgreSQL.** The suite has not been re-run against Postgres since the schema was rewritten.
+  Command is ready: `GOTHAM_TEST_DB_URL="postgresql+psycopg://…" python -m pytest -q` — KI-26.
+- **Frontend unit/component tests.** No component-test framework is installed. The interface is
+  covered by typecheck, production build and 39 browser checks only.
+- **Concurrency and load.** Single-client only; no benchmark at feed scale.
+- **Accessibility audit** with assistive technology.
+- **Fault injection** on the database.
+
+---
 
 ## 5. Reproducing
 
 ```bash
 cd backend
-python -m pytest tests -q                 # functional + security suite
-python -m tests.eval_ai                   # AI grounding evaluation
-python -m tests.bench --n 40              # latency benchmark (requires running API)
-cd ../frontend && npm run typecheck && npm run build && npm run e2e
+python -m alembic upgrade head            # 8 tables
+python -m pytest -q                       # 49 passed
+
+cd ../frontend
+npm run typecheck
+npm run build
+node e2e/smoke.mjs                        # requires the API on :8000
 ```

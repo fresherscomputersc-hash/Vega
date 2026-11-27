@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 
 class Settings:
-    APP_NAME: str = "VEGA DEFENCE INTELLIGENCE"
+    APP_NAME: str = "VEGA"
     API_VERSION: str = "v1"
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./gotham.db")
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-only-change-in-production-gotham-india-32chars!")

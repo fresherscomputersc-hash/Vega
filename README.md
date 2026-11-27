@@ -1,126 +1,146 @@
-# GOTHAM INDIA
+# VEGA
 
-**Sovereign Intelligence & Decision Support Platform** — an indigenous, modular platform for authorized Indian
-institutions to integrate records, resolve entities, analyse geography, and produce evidence-grounded assessments
-under human review.
+**Airspace exercise review.** Import a recorded airspace exercise, replay it at any instant,
+record findings that cite the stored observation they rest on, and compile a reviewed report
+that states how much of itself resolves to stored rows.
 
-> **Demonstration build.** Every record in the running system is **synthetic** (Odisha public-infrastructure and
-> disaster-coordination scenario). No classified, personal or operational data is present. This is not certified for
-> production use — see `docs/KNOWN_ISSUES.md` and `docs/SECURITY.md`.
+Built for **AADC Defence Innovation Challenge 2026, Problem Statement 1** (adversary air-threat
+analysis). What PS-1 asks for versus what this build actually does is set out row by row in
+[`docs/PS1_COVERAGE.md`](docs/PS1_COVERAGE.md).
+
+> **Demonstration build.** Every record in the running system is **synthetic** and labelled as
+> such. No classified, personal or operational data is present. Not certified for operational
+> use — see `docs/KNOWN_ISSUES.md` and `docs/SECURITY.md`.
 
 ---
 
-## What actually runs
+## What it does, and what it refuses to do
 
-| Layer | Implementation |
-|---|---|
-| API | FastAPI + SQLAlchemy 2.1 + Pydantic 2, JWT auth, RBAC, tenant isolation, append-only audit |
-| Data | Dataset/connector registry, connector SDK (CSV/JSON/Excel implemented; REST/Postgres credential-gated), ingestion with normalisation, duplicate detection, quality scoring, provenance retention |
-| Intelligence | Entity graph with evidence-bearing relationships, provenance classes, interactive exploration |
-| Analysis | Case workspaces, typed findings (evidence/assumption/hypothesis/conclusion), reviewer decisions |
-| Exercise replay | Airspace exercise import (CSV/JSON), deterministic replay at any instant, stale/not-yet-seen/gap reporting, per-track history — see `docs/PS1_COVERAGE.md` |
-| Geospatial | MapLibre GL explorer — clustering, heatmap, district reference geography, feature inspection |
-| AI | Tenant-scoped retrieval with an evidence-admission gate, citation-only composition, refusal path, measured evaluation |
-| Ops | Asset posture, exception queue, notifications, CSV/JSON/PDF reporting, administration, audit explorer |
-| Delivery | Docker, Compose (PostGIS + Redis + nginx), Alembic migrations, GitHub Actions CI |
+One capability, end to end:
 
-## Quick start (this environment)
+1. **Import** a recorded exercise — a CSV or JSON file, one row per position report.
+2. **Replay** it at any instant of the recording. Each track shows as `reporting`, `stale` or
+   `not yet seen`. Gaps are drawn, not interpolated across.
+3. **Record a finding** from the replay screen itself, citing the observation on display.
+4. **Review** it — a reviewer approves, rejects or returns it. An assertion that cites nothing,
+   or cites a row that no longer resolves, cannot be approved.
+5. **Compile a report** of the approved statements, each printed with the stored rows it cites,
+   and a traceability figure computed at read time.
+
+Deliberately absent, and stated as such in the interface and the report: **no trajectory
+prediction, no automated threat classification, no intent assessment, no engagement
+recommendation.** Supplied labels are echoed with `label_source: "provided"`; nothing is
+inferred. A test fails if anyone later adds inference.
+
+---
+
+## Quick start
 
 ```bash
-# terminal 1 — API
-cd backend && pip install -r requirements.txt
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+# terminal 1 — API on :8000
+cd backend
+pip install -r requirements.txt
+python -m alembic upgrade head          # creates the 8 product tables
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# seeds EX-ALPHA automatically on first start
 
-# terminal 2 — console
-cd frontend && npm install && npm run dev     # http://localhost:5173
+# terminal 2 — console on :5173
+cd frontend
+npm install
+npm run dev
 ```
+
+For a single process serving both, build the frontend and use the API alone:
+
+```bash
+cd frontend && npm run build && cd ../backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+API docs at `/api/docs`.
 
 Demo sign-in (synthetic data, shared password `Gotham@2026`):
 
-| Email | Role |
-|---|---|
-| `analyst@gotham-demo.in` | Analyst — Infrastructure Directorate |
-| `reviewer@gotham-demo.in` | Reviewer — approval authority |
-| `admin@gotham-demo.in` | Platform Administrator |
-| `disaster@gotham-demo.in` | Analyst — second tenant (Disaster Coordination Cell) |
+| Email | Role | Capability |
+|---|---|---|
+| `analyst@gotham-demo.in` | Analyst | Import, replay, record findings |
+| `reviewer@gotham-demo.in` | Reviewer | Approve / reject / return findings |
+| `admin@gotham-demo.in` | Platform Administrator | Roles, clearances, audit |
+| `disaster@gotham-demo.in` | Analyst, second tenant | Tenant isolation, by example |
 
-API docs at `/api/docs`.
+---
 
 ## Verify it yourself
 
 ```bash
 cd backend
-python -m pytest tests -q        # 83 passed on SQLite — 16 mandated scenarios + ABAC/MFA/audit/route matrix + 13 replay + 3 migration tests
-# same suite against PostgreSQL 17 + PostGIS:
-GOTHAM_TEST_DB_URL="postgresql+psycopg://gotham:gotham_dev_pw@127.0.0.1:5432/gotham_test" python -m pytest tests -q
-python -m tests.eval_ai          # AI grounding evaluation, measured
-python -m tests.bench --n 40     # latency benchmark against the running API
-cd ../frontend && npm run typecheck && npm run build && npm run e2e   # 24/24 browser checks
+python -m pytest -q                     # 49 passed
+# same suite against PostgreSQL 17:
+GOTHAM_TEST_DB_URL="postgresql+psycopg://user:pass@127.0.0.1:5432/vega_test" python -m pytest -q
+
+cd ../frontend
+npm run typecheck                       # tsc --noEmit
+npm run build
+node e2e/smoke.mjs                      # 39/39 browser checks against the running stack
 ```
 
-## Exercise replay (PS-1)
+Measured in this environment: **49 backend tests, 39/39 browser checks**, run twice against the
+same database to confirm the suite is re-runnable. The PostgreSQL run is outstanding — see
+KI-26 in [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md); it is stated as a gap rather than
+carried forward as if it had been done.
 
-Open **Replay** in the console. The seeded exercise `EX-ALPHA` is ready to scrub through, or import
-`docs/samples/exercise_alpha.csv` / `docs/samples/exercise_bravo.json`.
+### What the seeded exercise demonstrates
 
-The screen reconstructs the recorded air picture at any instant, and shows each track as reporting,
-stale, or not yet seen. It replays what was recorded: no trajectory prediction, no automated
-classification, no engagement recommendation. What PS-1 asks for versus what this build does is set
-out row by row in [`docs/PS1_COVERAGE.md`](docs/PS1_COVERAGE.md).
+`EX-ALPHA` is a 405 s recording with a 30 s reporting cadence and three tracks:
 
-Measured in this environment: **83 backend tests on SQLite, 24/24 browser checks against the built
-app** · retrieval recall 1.00, groundedness 0.73, unsupported-claim rate 0.00, permission-leakage
-0.00, AI p50 8.6 ms · API p50 1.3–9.5 ms (sequential, single client).
+- `TRK-A` reports cleanly from 0–330 s.
+- `TRK-B` stops reporting after 180 s — a silent tail.
+- `TRK-C` has a **135 s hole in the middle of its own track** (135 s → 270 s), so it goes stale
+  *inside its own gap* rather than being interpolated across it.
 
-An earlier pass recorded the suite green on PostgreSQL 17 + PostGIS at 61 tests. The suite has
-grown since and the scenario tables are new, so that figure no longer covers them — see KI-26 in
-[`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md). It is stated as a gap rather than carried forward
-as if it still held.
+Scrubbing the timeline therefore yields, in order: `1/0/2` → `3/0/0` → `2/1/0` → `1/2/0`
+(reporting / stale / not yet seen).
 
-## Repository layout
+---
+
+## Layout
 
 ```
-gotham-india/
-├── backend/
-│   ├── app/
-│   │   ├── main.py          app factory, middleware, rate limit, static hosting
-│   │   ├── models.py        SQLAlchemy schema (13 tables)
-│   │   ├── deps.py          auth, RBAC, tenant guards, audit writer
-│   │   ├── routers/         auth, orgs, datasets, entities, cases, search, geo, ai, ops, admin
-│   │   ├── services/        ingestion, connectors (SDK), retrieval, ai, geo
-│   │   └── seed.py          synthetic Odisha demonstration dataset
-│   ├── migrations/          Alembic baseline
-│   └── tests/               25 tests + AI evaluation + benchmark
-├── frontend/
-│   └── src/                 shell, 15 screens, design system, charts, map
-├── deploy/                  DB bootstrap, secret files
-├── docs/                    architecture, security, testing, evaluation, operations, guides
-├── docker-compose.yml
-└── .github/workflows/ci.yml
+backend/
+  app/
+    main.py          app factory, static hosting
+    models.py        8 tables: organizations, users, audit_events,
+                     exercises, tracks, observations, reviews, findings
+    deps.py          auth, RBAC, tenant guards, hash-chained audit writer
+    policy.py        tenant + classification scoping
+    routers/         auth, orgs, exercises, reviews, audit, admin
+    services/        exercises.py (ingest, replay, gaps, citations)
+                     report.py    (compile_report, report_markdown)
+    seed.py          synthetic EX-ALPHA demonstration data
+  migrations/        one Alembic revision: a1c4e7b92f30
+  tests/             49 tests
+frontend/
+  src/
+    pages/           7: ReplayPage, ReviewsPage, ReviewPage, ReportPage,
+                     AuditPage, AdminPage, Login
+    navigation/      3 primary surfaces + gated Administration
+    components/      design system, icons
+    styles.css       the whole token ladder
+  e2e/smoke.mjs      39-check browser suite
+docs/                coverage, security, architecture, testing, known issues
 ```
 
-## Documentation
+---
 
-| Document | Contents |
-|---|---|
-| `docs/AUDIT.md` | Phase 0 repository and environment audit |
-| `docs/ARCHITECTURE.md` | System design, module dependency map, data model, scale-up path |
-| `docs/DECISIONS.md` | Architecture decision records (8 decisions with consequences) |
-| `docs/SECURITY.md` | Controls, threat model, residual risk, what was *not* tested |
-| `docs/DATA_GOVERNANCE.md` | Provenance, classification, retention, legal posture |
-| `docs/TESTING.md` | Test strategy mapped to the 16 mandated scenarios, executed results |
-| `docs/EVALUATION.md` | AI metrics, threshold tuning table, honest interpretation |
-| `docs/API.md` | Endpoint reference and guarantees |
-| `docs/DEPLOYMENT.md` | Local, Compose and institutional deployment |
-| `docs/OPERATIONS.md` | Runbook, backup/restore, incident response |
-| `docs/USER_GUIDE.md` / `docs/ADMIN_GUIDE.md` | Operator documentation |
-| `docs/PROJECT_STATUS.md` | Implemented / simulated / planned, phase by phase |
-| `docs/IMPLEMENTATION_PLAN.md` | Living task checklist |
-| `docs/KNOWN_ISSUES.md` | 13 tracked limitations with severity and path forward |
+## Design
+
+One mode: a near-black canvas with a four-step surface ladder, hairline borders, and a single
+accent (gold `#D5A13C`) used sparingly. No light theme, no gradients, no glow. Colour is
+reserved for meaning — a state, a warning, a refusal.
 
 ## Boundaries
 
-This platform performs authorized institutional record analysis, infrastructure and logistics management, disaster
-coordination, public-source research and evidence-based administrative workflows. It does **not** implement
-targeting, strike planning, weapon guidance, covert tracking, interception, or automated consequential decisions
-about individuals — and the API refuses to record a relationship or a conclusion without supporting evidence.
+This build performs after-action review of recorded airspace exercises. It does **not**
+implement targeting, strike planning, weapon guidance, covert tracking, interception, or
+automated consequential decisions. It replays what was recorded, and it refuses to record an
+assertion without a resolving citation.
