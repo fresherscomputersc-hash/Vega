@@ -67,6 +67,7 @@ The evidence gate and the report.
 | `test_invalid_token_is_rejected` | Forged tokens refused |
 | `test_cross_tenant_cannot_read_exercise` | Tenant isolation |
 | `test_audit_chain_verifies` | The hash chain validates |
+| `test_concurrent_audit_appends_keep_chain_intact` | Parallel audited GETs cannot duplicate seq or break the chain |
 | `test_audit_list_is_tenant_scoped` | The audit log is scoped too |
 | `test_finding_cannot_cite_another_tenants_observation` | A citation cannot reach across tenants |
 | `test_uncited_conclusion_is_refused` | An assertion with no citation is refused |

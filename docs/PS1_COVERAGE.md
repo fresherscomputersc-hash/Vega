@@ -43,7 +43,7 @@ Two invariants shape everything else:
 
 ## What an evaluator can do in five minutes
 
-1. `cd backend && python -m pytest -q` — 80 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py`, `test_analysis.py`, `test_scenarios.py` and `test_defence.py`.
+1. `cd backend && python -m pytest -q` — 81 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py`, `test_analysis.py`, `test_scenarios.py` and `test_defence.py`. Concurrent audit appends are covered in `test_security.py`.
 2. Start the stack, sign in as `analyst@gotham-demo.in` (`Gotham@2026`).
 3. `EX-ALPHA` is preloaded: 405 s, 30 s cadence, three tracks — one clean, one with a silent tail, one with a 135 s mid-track hole.
 4. Scrub: counts move `1/0/2` → `3/0/0` → `2/1/0` → `1/2/0`. `TRK-C` goes stale *inside its own gap*; nothing is interpolated.

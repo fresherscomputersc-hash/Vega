@@ -70,6 +70,35 @@ def test_audit_chain_verifies(client, admin, analyst):
     assert body["checked"] > 0
 
 
+def test_concurrent_audit_appends_keep_chain_intact(client, admin, analyst):
+    """Parallel GETs that write audit events must not duplicate seq or break the chain.
+
+    Several read endpoints now append audit rows. React fires them concurrently on
+    mount, so an unsynchronised read-modify-write of max(seq) produces duplicate links.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    sid = _import(client, analyst, code="EX-SEC-CONCURRENT")["exercise_id"]
+    paths = [
+        f"/api/v1/exercises/{sid}/analysis",
+        f"/api/v1/exercises/{sid}/coverage",
+        f"/api/v1/exercises/{sid}/responses",
+        f"/api/v1/exercises/{sid}/replay",
+    ] * 5
+
+    def call(path):
+        return client.get(path, headers=analyst).status_code
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert all(code == 200 for code in pool.map(call, paths))
+
+    body = client.get("/api/v1/audit/verify", headers=admin).json()
+    assert body["valid"] is True, body
+    events = client.get("/api/v1/audit", headers=admin).json()
+    seqs = [e["seq"] for e in events]
+    assert len(seqs) == len(set(seqs))
+
+
 def test_audit_list_is_tenant_scoped(client, analyst, other_tenant, admin):
     """A tenant administrator sees their own tenant's events, not another tenant's."""
     # The analyst role may not read the audit log at all.

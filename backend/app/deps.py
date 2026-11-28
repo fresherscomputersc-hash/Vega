@@ -1,3 +1,5 @@
+import threading
+
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -6,6 +8,14 @@ from .models import User
 from .security import decode_token
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=True)
+
+# The audit log is a hash chain: each row must link to the one before it. A
+# read-modify-write of max(seq) is not atomic, so concurrent requests (several GETs
+# fire in parallel when a page mounts) can append the same seq and the same
+# prev_hash, silently breaking the chain. Serialise appends within the process.
+# Uvicorn runs a single worker here; a DB-level lock would be needed only if that
+# changed to multiple workers.
+_AUDIT_LOCK = threading.Lock()
 
 def get_current_user(request: Request, token: str = Depends(oauth2), db: Session = Depends(get_db)) -> User:
     try:
@@ -32,19 +42,20 @@ def audit(db: Session, user: User | None, action: str, resource: str = "", detai
     """Append a hash-chained audit event (tamper-evident; append-only by construction)."""
     from .models import AuditEvent
     from sqlalchemy import func
-    head_seq = db.query(func.max(AuditEvent.seq)).scalar() or 0
-    last = db.query(AuditEvent).filter(AuditEvent.seq == head_seq).first()
-    prev_hash = (last.row_hash if last and last.row_hash else "GENESIS")
-    ev = AuditEvent(
-        organization_id=org_id or (user.organization_id if user else None),
-        user_id=user.id if user else None,
-        action=action, resource=resource, detail=detail[:2000], ip_address=ip, purpose=purpose,
-        seq=head_seq + 1, prev_hash=prev_hash,
-    )
-    db.add(ev)
-    db.flush()
-    ev.row_hash = compute_row_hash(ev)
-    db.commit()
+    with _AUDIT_LOCK:
+        head_seq = db.query(func.max(AuditEvent.seq)).scalar() or 0
+        last = db.query(AuditEvent).filter(AuditEvent.seq == head_seq).first()
+        prev_hash = (last.row_hash if last and last.row_hash else "GENESIS")
+        ev = AuditEvent(
+            organization_id=org_id or (user.organization_id if user else None),
+            user_id=user.id if user else None,
+            action=action, resource=resource, detail=detail[:2000], ip_address=ip, purpose=purpose,
+            seq=head_seq + 1, prev_hash=prev_hash,
+        )
+        db.add(ev)
+        db.flush()
+        ev.row_hash = compute_row_hash(ev)
+        db.commit()
 
 
 def _canonical_ts(value) -> str:
