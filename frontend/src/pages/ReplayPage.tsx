@@ -11,6 +11,8 @@ import {
   type Exercise,
   type ExerciseSummary,
   type ImportResult,
+  type ClassificationRow,
+  type ClassificationResult,
   type Replay,
   type Review,
   type Timeline,
@@ -123,6 +125,23 @@ export default function ReplayPage() {
     queryKey: ['exercise-track', selectedId, inspected],
     queryFn: () => api.get<TrackDetail>(`/exercises/${selectedId}/tracks/${inspected}`),
     enabled: !!selectedId && !!inspected,
+  })
+
+  // §6.1 — automated classification is an explicit operation, never part of import.
+  const classifications = useQuery({
+    queryKey: ['exercise-classifications', selectedId],
+    queryFn: () => api.get<ClassificationRow[]>(`/exercises/${selectedId}/classifications`),
+    enabled: !!selectedId,
+  })
+
+  const runClassification = useMutation({
+    mutationFn: () => api.post<ClassificationResult>(`/exercises/${selectedId}/classify`),
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ['exercise-classifications', selectedId] })
+      qc.invalidateQueries({ queryKey: ['audit'] })
+      notify(`Classified ${result.track_count} track${result.track_count === 1 ? '' : 's'}`)
+    },
+    onError: (e: any) => notify(e.message),
   })
 
   // Playback advances the offset on a timer, not by re-requesting faster.
@@ -808,6 +827,57 @@ export default function ReplayPage() {
                     </div>
                   </div>
                 )}
+              </Card>
+
+              {/* ---- §6.1 automated classification ---- */}
+              <Card
+                title="Threat classification"
+                actions={
+                  <Badge tone={classifications.data?.length ? 'blue' : 'neutral'}>
+                    {classifications.data?.length ?? 0} assessed
+                  </Badge>
+                }
+              >
+                <div className="stack gap8">
+                  <div className="tiny muted">
+                    Automated assessment from recorded speed, altitude, turn rate, acceleration and climb
+                    rate. Supplied labels stay supplied — inference is stored separately with evidence.
+                  </div>
+                  {canWrite && (
+                    <button
+                      className="btn sm primary"
+                      onClick={() => runClassification.mutate()}
+                      disabled={runClassification.isPending || !selectedId}
+                    >
+                      {runClassification.isPending ? 'Classifying…' : 'Classify all tracks'}
+                    </button>
+                  )}
+                  {classifications.isLoading ? (
+                    <Spinner />
+                  ) : !classifications.data?.length ? (
+                    <Empty>No assessments yet. Run classification to analyse this exercise.</Empty>
+                  ) : (
+                    <div className="stack gap4">
+                      {classifications.data.map((c) => (
+                        <div key={c.track_id} className="stack gap2">
+                          <div className="row between">
+                            <span className="tiny mono">{c.track_ref}</span>
+                            <Badge tone={c.confidence >= 0.7 ? 'green' : c.confidence >= 0.4 ? 'amber' : 'neutral'}>
+                              {c.predicted_class} · {Math.round(c.confidence * 100)}%
+                            </Badge>
+                          </div>
+                          <div className="tiny muted">
+                            supplied: {c.supplied_class || 'unknown'} · {c.method} ·{' '}
+                            {c.evidence_observation_ids.length} cited fixes
+                          </div>
+                          <div className="tiny muted">
+                            {c.ranking.slice(0, 3).map((r) => `${r.class} ${Math.round(r.score * 100)}%`).join(' · ')}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </Card>
 
               {/* ---- record a finding without leaving the recording ---- */}

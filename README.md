@@ -17,7 +17,7 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | Deterministic multi-target replay with gap disclosure (no interpolation) | 6.1 (visualisation) | ✅ **Shipped** |
 | Findings, evidence gate, reviewer workflow, traceable report | 12 | ✅ **Shipped** |
 | Tenant + clearance scoping, hash-chained tamper-evident audit | 12 | ✅ **Shipped** |
-| Automated classification: fighter / UAV / UCAV / CM / BM / drone / swarm | 6.1 | 📋 **Planned — next** |
+| Automated classification: fighter / UAV / UCAV / CM / BM / drone / swarm | 6.1 | ✅ **Shipped (rule-based baseline)** |
 | Threat-manifestation scenarios (multi-axis, saturation, terrain-following, steep BM) | 6.2 | 📋 **Planned** |
 | Structured qualitative + quantitative analysis and risk scoring | 6.3 | 📋 **Planned** |
 | Intent assessment, priority ranking, trajectory prediction | 6.4 | 📋 **Planned** |
@@ -27,7 +27,7 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | Reliability/regression eval harness for classification & analysis | 9 | 📋 **Planned** |
 | Identity federation (OIDC/SAML), usable MFA, hardened deployment | 13 | 📋 **Planned** |
 
-**What runs today:** import → replay → record a cited finding → reviewer approves → compile a report whose statements resolve to stored rows. Everything else above is the specified target, not a claim of working code.
+**What runs today:** import → replay → **classify tracks from recorded features** → record a cited finding → reviewer approves → compile a report whose statements resolve to stored rows. Classification is an explicit, audited, explainable rule-based baseline; a trained/calibrated model is still planned. Everything else above is the specified target, not a claim of working code.
 
 Legend: ✅ **Shipped** = in the repo, tested, runnable · 🚧 **In build** = code exists, not yet verified · 📋 **Planned** = specified, not implemented.
 
@@ -116,7 +116,7 @@ Demo sign-in (synthetic data, shared password `Gotham@2026`):
 ### Verify
 
 ```bash
-cd backend && python -m pytest -q          # 49 passed (SQLite)
+cd backend && python -m pytest -q          # 57 passed (SQLite)
 cd ../frontend && npm run typecheck && npm run build && node e2e/smoke.mjs   # 39/39 browser checks
 ```
 
@@ -129,7 +129,7 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | Step | Deliverable | Status |
 |---|---|---|
 | 0 | Exercise ingestion, deterministic replay, cited findings, reviewed report, audit | ✅ Done |
-| 1 | Feature extraction + classification engine (§6.1) with confidence and explanation | 📋 Next |
+| 1 | Feature extraction + classification engine (§6.1) with confidence and explanation | ✅ Rule baseline done; trained/calibrated model next |
 | 2 | Threat-manifestation scenario library and encoded air picture (§6.2, §10) | 📋 Planned |
 | 3 | Quantitative metrics + qualitative behaviour patterns + risk scoring (§6.3) | 📋 Planned |
 | 4 | State estimation, trajectory prediction, intent hypotheses and priority (§6.4) | 📋 Planned |

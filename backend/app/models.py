@@ -91,6 +91,33 @@ class Track(Base):
     created_at = Column(DateTime, default=now)
     __table_args__ = (UniqueConstraint("exercise_id", "track_ref", name="uq_track_exercise_ref"),)
 
+class Classification(Base):
+    """The current automated threat assessment for one track (PS-1 §6.1).
+
+    Stored separately from Track's supplied label so an inferred class can never be
+    mistaken for input data. ``evidence_observation_ids`` and ``ranking`` make the
+    assessment explainable; ``method`` records the scorer version so results are
+    reproducible and comparable across runs.
+    """
+    __tablename__ = "classifications"
+    id = Column(String, primary_key=True, default=uid)
+    track_id = Column(String, ForeignKey("tracks.id"), nullable=False, index=True)
+    exercise_id = Column(String, ForeignKey("exercises.id"), nullable=False, index=True)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    predicted_class = Column(String, default="unknown")
+    confidence = Column(Float, default=0.0)
+    margin = Column(Float, default=0.0)
+    ranking = Column(JSON, default=list)
+    features = Column(JSON, default=dict)
+    method = Column(String, default="rule_signature_v1")
+    evidence_observation_ids = Column(JSON, default=list)
+    supplied_class = Column(String, default="")
+    classified_by = Column(String, default="")
+    created_at = Column(DateTime, default=now)
+    updated_at = Column(DateTime, default=now, onupdate=now)
+    __table_args__ = (UniqueConstraint("track_id", name="uq_classification_track"),)
+
+
 class Observation(Base):
     """A single timestamped position report for a track, as recorded in the exercise file."""
     __tablename__ = "observations"

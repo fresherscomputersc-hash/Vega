@@ -23,7 +23,7 @@ import pytest
 BACKEND = Path(__file__).resolve().parents[1]
 PRODUCT_TABLES = (
     "organizations", "users", "audit_events",
-    "exercises", "tracks", "observations",
+    "exercises", "tracks", "observations", "classifications",
     "reviews", "findings",
 )
 

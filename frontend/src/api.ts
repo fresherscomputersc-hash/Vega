@@ -172,6 +172,46 @@ export type ImportResult = {
   errors: { line: number; reason: string }[]
 }
 
+// ---------------------------------------------------------- classification (§6.1)
+
+export type ClassificationRow = {
+  track_id: string
+  track_ref: string
+  supplied_class: string
+  predicted_class: string
+  confidence: number
+  margin: number
+  method: string
+  ranking: { class: string; score: number; features_used: string[] }[]
+  features: {
+    raw: Record<string, number | null>
+    normalised: Record<string, number>
+    observation_count: number
+    observation_ids: string[]
+  }
+  evidence_observation_ids: string[]
+  classified_by: string
+  updated_at: string | null
+}
+
+export type ClassificationResult = {
+  exercise_id: string
+  method: string
+  track_count: number
+  results: {
+    track_id: string
+    track_ref: string
+    supplied_class: string
+    supplied_label_source: string
+    predicted_class: string
+    confidence: number
+    margin: number
+    ranking: { class: string; score: number; features_used: string[] }[]
+    features: ClassificationRow['features']
+    method: string
+  }[]
+}
+
 // ------------------------------------------------------------------ reviews
 
 export type CitationKind = 'observation' | 'track' | 'exercise'

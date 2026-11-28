@@ -1,8 +1,8 @@
-"""Airspace exercise endpoints: import, replay, per-track history and summary.
+"""Airspace exercise endpoints: import, replay, classification, per-track history and summary.
 
-Scope statement (enforced by what these endpoints return): this is an exercise review
-capability. It replays recorded observations and reports counts over them. It performs no
-trajectory prediction, no intent assessment, and no engagement recommendation.
+Import and replay remain descriptive. Classification (§6.1) is a separate, explicit,
+audited operation: supplied labels are never inferred at import time. Trajectory
+prediction, intent assessment and engagement recommendation are not yet implemented.
 """
 from datetime import datetime
 
@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import audit, get_current_user, require_role
-from ..models import Exercise, Track, User
+from ..models import Classification, Exercise, Track, User
 from ..policy import scope_query
+from ..services.classification import classify_exercise, classify_track, _cadence
 from ..services.exercises import (
     ExerciseFileError,
     exercise_summary,
@@ -142,3 +143,63 @@ def get_track(exercise_id: str, track_id: str, current: User = Depends(get_curre
     if not data:
         raise HTTPException(404, "Track not found in this exercise")
     return data
+
+
+# --------------------------------------------------------------------------- §6.1
+
+@router.post("/{exercise_id}/classify")
+def run_classification(
+    exercise_id: str,
+    current: User = Depends(require_role(*WRITE_ROLES)),
+    db: Session = Depends(get_db),
+):
+    """Run automated threat classification over every track in the exercise.
+
+    An explicit analysis operation, not part of import. Stores one current assessment
+    per track with features and evidence, and writes a hash-chained audit event.
+    """
+    exercise = _get(db, current, exercise_id)
+    result = classify_exercise(db, exercise, current)
+    audit(db, current, "exercise.classify", exercise.id,
+          f"tracks={result['track_count']} method={result['method']}")
+    return result
+
+
+@router.get("/{exercise_id}/classifications")
+def list_classifications(exercise_id: str, current: User = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Return the stored current assessment for each track, or an empty list if none ran."""
+    exercise = _get(db, current, exercise_id)
+    rows = (
+        db.query(Classification, Track)
+        .join(Track, Classification.track_id == Track.id)
+        .filter(Classification.exercise_id == exercise.id)
+        .order_by(Track.track_ref)
+        .all()
+    )
+    return [{
+        "track_id": track.id,
+        "track_ref": track.track_ref,
+        "supplied_class": c.supplied_class,
+        "predicted_class": c.predicted_class,
+        "confidence": c.confidence,
+        "margin": c.margin,
+        "method": c.method,
+        "ranking": c.ranking,
+        "features": c.features,
+        "evidence_observation_ids": c.evidence_observation_ids,
+        "classified_by": c.classified_by,
+        "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+    } for c, track in rows]
+
+
+@router.get("/{exercise_id}/tracks/{track_id}/classify")
+def preview_classification(exercise_id: str, track_id: str,
+                           current: User = Depends(get_current_user),
+                           db: Session = Depends(get_db)):
+    """Compute a classification without storing it — the 'what-if' preview for analysts."""
+    exercise = _get(db, current, exercise_id)
+    track = db.query(Track).filter(Track.id == track_id, Track.exercise_id == exercise.id).first()
+    if not track:
+        raise HTTPException(404, "Track not found in this exercise")
+    return classify_track(db, track, _cadence(db, exercise.id))
