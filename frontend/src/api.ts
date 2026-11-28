@@ -261,6 +261,41 @@ export type AnalysisResult = {
   results: AnalysisRow[]
 }
 
+// --------------------------------------------------------------- scenarios (§6.2)
+
+export type ScenarioInfo = {
+  archetype: string
+  description: string
+  speed_mps: number
+  altitude_m: number
+  default_class: string
+}
+
+export type ScenarioLibrary = {
+  count: number
+  scenarios: ScenarioInfo[]
+}
+
+export type ScenarioPreview = {
+  archetype: string
+  description: string
+  origin: { latitude: number; longitude: number }
+  start: string
+  steps: number
+  step_s: number
+  track_count: number
+  observation_count: number
+  is_synthetic: boolean
+  rows: Record<string, string | number>[]
+  model: string
+}
+
+export type ScenarioMaterialised = ImportResult & {
+  archetype: string
+  scenario_model: string
+  expected_tracks: number
+}
+
 // ------------------------------------------------------------------ reviews
 
 export type CitationKind = 'observation' | 'track' | 'exercise'

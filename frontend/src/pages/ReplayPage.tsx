@@ -14,6 +14,9 @@ import {
   type ClassificationRow,
   type ClassificationResult,
   type AnalysisResult,
+  type ScenarioLibrary,
+  type ScenarioPreview,
+  type ScenarioMaterialised,
   type Replay,
   type Review,
   type Timeline,
@@ -63,6 +66,7 @@ export default function ReplayPage() {
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [showImport, setShowImport] = useState(false)
+  const [showScenarios, setShowScenarios] = useState(false)
 
   const exercises = useQuery({
     queryKey: ['exercises'],
@@ -139,6 +143,29 @@ export default function ReplayPage() {
     queryKey: ['exercise-analysis', selectedId],
     queryFn: () => api.get<AnalysisResult>(`/exercises/${selectedId}/analysis?horizon_s=300`),
     enabled: !!selectedId,
+  })
+
+  // §6.2 / §7 — scenario library and training-mode materialisation.
+  const scenarios = useQuery({
+    queryKey: ['scenarios'],
+    queryFn: () => api.get<ScenarioLibrary>('/scenarios'),
+  })
+  const [scenarioArchetype, setScenarioArchetype] = useState('single_axis')
+  const scenarioPreview = useQuery({
+    queryKey: ['scenario-preview', scenarioArchetype],
+    queryFn: () => api.post<ScenarioPreview>(`/scenarios/preview?archetype=${scenarioArchetype}&steps=8`),
+    enabled: !!scenarioArchetype,
+  })
+  const materialiseScenario = useMutation({
+    mutationFn: () => api.post<ScenarioMaterialised>(
+      `/scenarios/materialise?archetype=${scenarioArchetype}&steps=12`,
+    ),
+    onSuccess: (result) => {
+      notify(`Created ${result.archetype} training exercise — ${result.tracks} tracks`)
+      qc.invalidateQueries({ queryKey: ['exercises'] })
+      setSelectedId(result.exercise_id)
+    },
+    onError: (e: any) => notify(e.message),
   })
 
   const runClassification = useMutation({
@@ -452,7 +479,7 @@ export default function ReplayPage() {
   return (
     <Section
       title="Exercise replay"
-      sub="Reconstruct what was recorded at any instant of an airspace exercise, and see where the recording is incomplete. This is after-action review of stored observations: it does not predict movement, identify intent, or recommend action."
+      sub="Replay recorded observations, classify and analyse the air picture, and generate synthetic threat-manifestation scenarios for training. Prediction is an extrapolated baseline; engagement recommendations are not offered."
       actions={
         <div className="row gap6">
           <select
@@ -472,6 +499,11 @@ export default function ReplayPage() {
           {canWrite && (
             <button className="btn sm" onClick={() => setShowImport((v) => !v)}>
               {showImport ? 'Hide import' : 'Import exercise'}
+            </button>
+          )}
+          {canWrite && (
+            <button className="btn sm" onClick={() => setShowScenarios((v) => !v)}>
+              {showScenarios ? 'Hide scenarios' : 'Scenarios'}
             </button>
           )}
           <button className="btn sm" onClick={downloadSummary} disabled={!detail.data}>
@@ -562,6 +594,51 @@ export default function ReplayPage() {
               )}
             </div>
           )}
+        </Card>
+      )}
+
+      {showScenarios && canWrite && (
+        <Card title="Threat manifestation scenarios" style={{ marginBottom: 12 }}>
+          <div className="stack gap8">
+            <div className="tiny muted">
+              Synthetic training archetypes from the PS-1 threat spectrum. Materialising one creates
+              a normal exercise through the same ingest path, so replay, classification, analysis,
+              findings and review all work on it. Every generated row is labelled synthetic.
+            </div>
+            <div className="grid g4">
+              <div className="field">
+                <span className="label">Archetype</span>
+                <select
+                  className="input"
+                  value={scenarioArchetype}
+                  onChange={(e) => setScenarioArchetype(e.target.value)}
+                  aria-label="Scenario archetype"
+                >
+                  {(scenarios.data?.scenarios ?? []).map((s) => (
+                    <option key={s.archetype} value={s.archetype}>
+                      {s.archetype.replace(/_/g, ' ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="tiny">
+              {scenarios.data?.scenarios.find((s) => s.archetype === scenarioArchetype)?.description ?? '—'}
+            </div>
+            {scenarioPreview.data && (
+              <div className="tiny muted">
+                Preview: {scenarioPreview.data.track_count} tracks ·{' '}
+                {scenarioPreview.data.observation_count} fixes · model {scenarioPreview.data.model}
+              </div>
+            )}
+            <button
+              className="btn sm primary"
+              onClick={() => materialiseScenario.mutate()}
+              disabled={materialiseScenario.isPending || !scenarioPreview.data}
+            >
+              {materialiseScenario.isPending ? 'Creating…' : 'Create training exercise'}
+            </button>
+          </div>
         </Card>
       )}
 

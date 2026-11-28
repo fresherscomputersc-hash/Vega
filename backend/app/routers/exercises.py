@@ -15,6 +15,7 @@ from ..models import Classification, Exercise, Track, User
 from ..policy import scope_query
 from ..services.analysis import analyse_exercise
 from ..services.classification import classify_exercise, classify_track, _cadence
+from ..services.scenarios import generate_scenario, list_scenarios, materialise_scenario
 from ..services.exercises import (
     ExerciseFileError,
     exercise_summary,
