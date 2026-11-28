@@ -14,7 +14,7 @@ What this seeds, and why each piece exists:
 """
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
-from .models import Organization, User, Exercise, Track, Observation, Review, Finding
+from .models import Organization, User, Exercise, Track, Observation, Review, Finding, ADAsset
 from .security import hash_password
 
 SYNTH = "SYNTHETIC-EXERCISE-DEMO"
@@ -58,6 +58,7 @@ def seed(db: Session):
     _user(db, "maritime@vega-defence.in", "Coastal Analyst (Second Tenant)", "analyst", coast, "Gotham@2026")
 
     exercise = _seed_exercise(db, north.id)
+    _seed_assets(db, north.id, exercise)
     _seed_review(db, north.id, exercise)
 
     db.commit()
@@ -113,6 +114,23 @@ def _seed_exercise(db: Session, org_id: str) -> Exercise:
             ))
     db.flush()
     return exercise
+
+
+def _seed_assets(db: Session, org_id: str, exercise: Exercise) -> None:
+    """Two synthetic AD assets so coverage and response planning are populated on first start."""
+    if db.query(ADAsset).filter(ADAsset.exercise_id == exercise.id).count():
+        return
+    db.add_all([
+        ADAsset(exercise_id=exercise.id, organization_id=org_id, ref="SAM-1",
+                name="Northern SAM site (synthetic)", asset_type="sam",
+                latitude=20.15, longitude=85.95, engagement_radius_m=60000,
+                min_altitude_m=0, max_altitude_m=25000, readiness="ready", is_synthetic=True),
+        ADAsset(exercise_id=exercise.id, organization_id=org_id, ref="AAA-1",
+                name="Coastal AAA battery (synthetic)", asset_type="aaa",
+                latitude=20.05, longitude=86.20, engagement_radius_m=18000,
+                min_altitude_m=0, max_altitude_m=5000, readiness="ready", is_synthetic=True),
+    ])
+    db.flush()
 
 
 def _seed_review(db: Session, org_id: str, exercise: Exercise) -> None:

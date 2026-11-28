@@ -296,6 +296,63 @@ export type ScenarioMaterialised = ImportResult & {
   expected_tracks: number
 }
 
+// ----------------------------------------------------- defence (§6.5 / §11)
+
+export type ADAsset = {
+  id: string
+  ref: string
+  name: string
+  asset_type: string
+  latitude: number
+  longitude: number
+  engagement_radius_m: number
+  min_altitude_m: number
+  max_altitude_m: number
+  readiness: string
+  is_synthetic: boolean
+}
+
+export type CoverageResult = {
+  exercise_id: string
+  asset_count: number
+  assets: (ADAsset & {
+    altitude_band_m: number[]
+    covered_tracks: {
+      track_id: string
+      track_ref: string
+      priority: number
+      risk: number
+      windows: { t_s: number; distance_m: number; latitude: number; longitude: number }[]
+    }[]
+  })[]
+  reference_point: { latitude: number; longitude: number; source: string }
+  method: string
+}
+
+export type ResponseResult = {
+  exercise_id: string
+  method: string
+  option_count: number
+  options: {
+    track_id: string
+    track_ref: string
+    priority: number
+    risk: { score: number; level: string }
+    predicted_class: string
+    recommendation: {
+      status: 'respond' | 'no_coverage'
+      asset_ref: string | null
+      asset_type: string | null
+      window_s: [number, number] | null
+      expected_effectiveness: number
+      rationale: string[]
+    }
+    evidence_observation_ids: string[]
+    human_authorisation_required: boolean
+  }[]
+  boundary: string
+}
+
 // ------------------------------------------------------------------ reviews
 
 export type CitationKind = 'observation' | 'track' | 'exercise'

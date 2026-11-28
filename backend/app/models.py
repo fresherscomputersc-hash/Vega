@@ -118,6 +118,31 @@ class Classification(Base):
     __table_args__ = (UniqueConstraint("track_id", name="uq_classification_track"),)
 
 
+class ADAsset(Base):
+    """An air-defence asset available for response planning (PS-1 §11).
+
+    A defensive resource with a position, engagement radius and altitude band. Assets
+    belong to an exercise so training scenarios can have their own order of battle.
+    No weapon guidance or automated engagement is implied: this is a planning input.
+    """
+    __tablename__ = "ad_assets"
+    id = Column(String, primary_key=True, default=uid)
+    exercise_id = Column(String, ForeignKey("exercises.id"), nullable=False, index=True)
+    organization_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    ref = Column(String, nullable=False, index=True)            # e.g. SAM-1
+    name = Column(String, default="")
+    asset_type = Column(String, default="sam")                  # sam, aaa, interceptor, jammer, sensor
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    engagement_radius_m = Column(Float, default=50000)
+    min_altitude_m = Column(Float, default=0)
+    max_altitude_m = Column(Float, default=30000)
+    readiness = Column(String, default="ready")                 # ready, degraded, unavailable
+    is_synthetic = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=now)
+    __table_args__ = (UniqueConstraint("exercise_id", "ref", name="uq_ad_asset_exercise_ref"),)
+
+
 class Observation(Base):
     """A single timestamped position report for a track, as recorded in the exercise file."""
     __tablename__ = "observations"

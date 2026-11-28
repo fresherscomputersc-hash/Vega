@@ -21,8 +21,8 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | Threat-manifestation scenarios (multi-axis, saturation, terrain-following, steep BM) | 6.2 | ✅ **Shipped (6 archetypes, training mode)** |
 | Structured qualitative + quantitative analysis and risk scoring | 6.3 | ✅ **Shipped (quantitative baseline)** |
 | Intent assessment, priority ranking, trajectory prediction | 6.4 | ✅ **Shipped (rule/linear baseline)** |
-| Decision-ready response options matched to available assets | 6.5 | 📋 **Planned** |
-| AD coverage, assets and engagement-zone visualisation | 11 | 📋 **Planned** |
+| Decision-ready response options matched to available assets | 6.5 | ✅ **Shipped (advisory baseline)** |
+| AD coverage, assets and engagement-zone visualisation | 11 | ✅ **Shipped (2D envelope)** |
 | Training mode via scenario generation | 7 | ✅ **Shipped** |
 | Live-feed adapter | 7 | 📋 **Planned** |
 | Reliability/regression eval harness for classification & analysis | 9 | 📋 **Planned** |
@@ -117,7 +117,7 @@ Demo sign-in (synthetic data, shared password `Gotham@2026`):
 ### Verify
 
 ```bash
-cd backend && python -m pytest -q          # 73 passed (SQLite)
+cd backend && python -m pytest -q          # 80 passed (SQLite)
 cd ../frontend && npm run typecheck && npm run build && node e2e/smoke.mjs   # 39/39 browser checks
 ```
 
@@ -134,7 +134,7 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | 2 | Threat-manifestation scenario library and encoded air picture (§6.2, §10) | ✅ Scenario library done; comparison view next |
 | 3 | Quantitative metrics + risk scoring (§6.3) | ✅ Baseline done; behaviour-pattern catalogue next |
 | 4 | Trajectory prediction, intent hypotheses and priority (§6.4) | ✅ Baseline done; manoeuvre-aware model next |
-| 5 | Response options + AD coverage/assets/engagement zones (§6.5, §11) | 📋 Planned |
+| 5 | Response options + AD coverage/assets/engagement zones (§6.5, §11) | ✅ Baseline done; optimisation and 3D envelopes next |
 | 6 | Live adapter, training mode, TTP mapping (§7, §8, §13) | 📋 Planned |
 | 7 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
 

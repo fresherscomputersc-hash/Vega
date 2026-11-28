@@ -17,6 +17,8 @@ import {
   type ScenarioLibrary,
   type ScenarioPreview,
   type ScenarioMaterialised,
+  type CoverageResult,
+  type ResponseResult,
   type Replay,
   type Review,
   type Timeline,
@@ -156,6 +158,18 @@ export default function ReplayPage() {
     queryFn: () => api.post<ScenarioPreview>(`/scenarios/preview?archetype=${scenarioArchetype}&steps=8`),
     enabled: !!scenarioArchetype,
   })
+  // §6.5 / §11 — coverage, engagement zones and decision-ready responses.
+  const coverage = useQuery({
+    queryKey: ['exercise-coverage', selectedId],
+    queryFn: () => api.get<CoverageResult>(`/exercises/${selectedId}/coverage`),
+    enabled: !!selectedId,
+  })
+  const responses = useQuery({
+    queryKey: ['exercise-responses', selectedId],
+    queryFn: () => api.get<ResponseResult>(`/exercises/${selectedId}/responses`),
+    enabled: !!selectedId,
+  })
+
   const materialiseScenario = useMutation({
     mutationFn: () => api.post<ScenarioMaterialised>(
       `/scenarios/materialise?archetype=${scenarioArchetype}&steps=12`,
@@ -266,6 +280,22 @@ export default function ReplayPage() {
     }
     // §6.4 predicted track with an uncertainty cone; kept as a separate source so the
     // replay frame update never has to know about analysis.
+    if (!map.getSource('coverage')) {
+      map.addSource('coverage', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      map.addLayer({
+        id: 'coverage-fill',
+        type: 'circle',
+        source: 'coverage',
+        paint: { 'circle-radius': ['get', 'radius_px'], 'circle-color': '#4A7FB5', 'circle-opacity': 0.07 },
+      })
+      map.addLayer({
+        id: 'coverage-edge',
+        type: 'circle',
+        source: 'coverage',
+        paint: { 'circle-radius': ['get', 'radius_px'], 'circle-color': 'rgba(0,0,0,0)',
+                 'circle-stroke-color': '#4A7FB5', 'circle-stroke-width': 1, 'circle-stroke-opacity': 0.35 },
+      })
+    }
     if (!map.getSource('prediction')) {
       map.addSource('prediction', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       map.addLayer({
@@ -303,6 +333,25 @@ export default function ReplayPage() {
       }))
     src.setData({ type: 'FeatureCollection', features } as any)
   }, [replay.data, mapReady])
+
+  // §11 coverage overlay: engagement radius per asset.
+  const [showCoverage, setShowCoverage] = useState(true)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const src = map.getSource('coverage') as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    const features = (showCoverage ? (coverage.data?.assets ?? []) : []).map((a) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: [a.longitude, a.latitude] },
+      properties: {
+        ref: a.ref,
+        // MapLibre circle radius is pixels; scale from metres with a soft cap.
+        radius_px: Math.max(8, Math.min(180, a.engagement_radius_m / 500)),
+      },
+    }))
+    src.setData({ type: 'FeatureCollection', features } as any)
+  }, [coverage.data, showCoverage, mapReady])
 
   // §6.4 prediction overlay: dashed line of projected fixes + growing uncertainty circles.
   const [showPrediction, setShowPrediction] = useState(false)
@@ -703,6 +752,15 @@ export default function ReplayPage() {
                     <label className="row gap6 tiny" style={{ marginBottom: 6, cursor: 'pointer' }}>
                       <input
                         type="checkbox"
+                        checked={showCoverage}
+                        onChange={(e) => setShowCoverage(e.target.checked)}
+                        aria-label="Show AD coverage"
+                      />
+                      AD coverage zones
+                    </label>
+                    <label className="row gap6 tiny" style={{ marginBottom: 6, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
                         checked={showPrediction}
                         onChange={(e) => setShowPrediction(e.target.checked)}
                         aria-label="Show predicted tracks"
@@ -968,6 +1026,52 @@ export default function ReplayPage() {
                     </div>
                   </div>
                 )}
+              </Card>
+
+              {/* ---- §6.5 / §11 coverage and decision-ready responses ---- */}
+              <Card
+                title="Decision-ready responses"
+                actions={<Badge tone="neutral">{responses.data?.option_count ?? 0} options</Badge>}
+              >
+                <div className="stack gap8">
+                  <div className="tiny muted">
+                    Options matched to available AD assets and predicted engagement windows. Advisory
+                    only — every option requires human authorisation; nothing is assigned or fired.
+                  </div>
+                  {responses.isLoading ? (
+                    <Spinner />
+                  ) : responses.error ? (
+                    <ErrorBox error={responses.error} />
+                  ) : !responses.data?.options.length ? (
+                    <Empty>No threats to respond to.</Empty>
+                  ) : (
+                    <div className="stack gap8">
+                      {responses.data.options.map((o) => (
+                        <div key={o.track_id} className="stack gap2">
+                          <div className="row between">
+                            <span className="tiny mono">
+                              #{o.priority} {o.track_ref}
+                            </span>
+                            <Badge tone={o.recommendation.status === 'respond' ? 'green' : 'amber'}>
+                              {o.recommendation.status === 'respond'
+                                ? `${o.recommendation.asset_ref} · ${Math.round(o.recommendation.expected_effectiveness * 100)}%`
+                                : 'no coverage'}
+                            </Badge>
+                          </div>
+                          {o.recommendation.window_s && (
+                            <div className="tiny muted">
+                              window {o.recommendation.window_s[0].toFixed(0)}–{o.recommendation.window_s[1].toFixed(0)}s
+                            </div>
+                          )}
+                          <div className="tiny muted">{o.recommendation.rationale[0]}</div>
+                          <div className="tiny muted">
+                            {o.evidence_observation_ids.length} cited fixes · human authorisation required
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </Card>
 
               {/* ---- §6.3 / §6.4 analysis, risk and prediction ---- */}
