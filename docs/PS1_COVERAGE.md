@@ -26,8 +26,8 @@ Two invariants shape everything else:
 |---|---|---|---|
 | **6.1** | Multi-target automated **visualisation and classification** of fighters, UAVs/UCAVs, CMs, BMs, drones, swarms, from intel data input | **Partial — rule-based classification shipped** | Replay renders multiple tracks on a MapLibre canvas with reporting/stale/not-yet-seen states. A new explicit classify operation (`POST /exercises/{id}/classify`) extracts speed, altitude, turn rate, acceleration, climb rate and reporting density, scores all seven target classes, and stores an explainable assessment with confidence, ranking and cited observation ids (`classifications` table, audited as `exercise.classify`). Import still never infers — supplied labels remain supplied. Baseline scorer is rule-based (`rule_signature_v1`), not a trained model; no learned model eval yet and swarm detection relies on reporting density only. |
 | **6.2** | Clear visualisation of **threat manifestation with various scenarios** | **Not covered** | One scrubber over one recording. No scenario library (multi-axis, saturation, terrain-following CM, steep BM, decoy), no animated threat-development view, no manifestation encoding. |
-| **6.3** | Structured **qualitative and quantitative analysis** | **Not covered** | Findings are typed free text with a confidence field; the report computes only a traceability percentage. No risk levels, behaviour-pattern catalogue, CPA/time-to-impact metrics or quantitative threat scores. |
-| **6.4** | **Intent and priority assessment with predictive trajectory modelling** | **Not covered** | Explicitly absent and stated in the UI: replay shows where a track was recorded, never where it is going. No state estimation, prediction cone, intent hypothesis or priority ranking. |
+| **6.3** | Structured **qualitative and quantitative analysis** | **Partial — quantitative engine shipped** | `GET /exercises/{id}/analysis` computes distance to reference point, closest point of approach (CPA), time-to-CPA, closing flag, altitude/speed envelopes, and a composite weighted risk score (0–100) with inspectable components and level. Findings remain typed free text; no behaviour-pattern catalogue or report integration of risk yet. |
+| **6.4** | **Intent and priority assessment with predictive trajectory modelling** | **Partial — baseline shipped** | The same endpoint returns linear ENU trajectory extrapolation with a growing uncertainty cone (`model: linear_enu_v1`), rule-derived intent hypotheses with supporting evidence, and tracks ranked by risk/intent/confidence. No manoeuvre model, no learned intent classifier, no AD-asset-based engagement windows yet. |
 | **6.5** | **Decision-ready responses** to counter threats | **Not covered** | Explicitly absent and stated in the report: "it makes no claim about intent and offers no engagement recommendation." |
 | **7** | Continuous near-real-time analysis; **live operations and training modes** | **Not covered** | Import is file upload only; there is no streaming connector, no radar/ADS-B interface, no live clock. All data is synthetic (`is_synthetic: true`). |
 | **8** | **Custom formats for ingestion of all enemy vectors** | **Partial** | CSV and JSON import with column aliases, ISO-8601 parsing, coordinate validation, per-row error reporting with line numbers (`app/services/exercises.py:normalise_rows`). One format family only: timestamped position reports. No radar/UAV/missile/swarm adapters or schema registry. |
@@ -37,13 +37,13 @@ Two invariants shape everything else:
 | **12** | **Auditability and traceability** of assessments and recommendations | **Strong (within the exercise)** | Typed citations resolve at read time via `citation_rows()`; the report prints resolved rows verbatim and computes its traceability share. Hash-chained audit covers imports, replays, findings, decisions, report reads/exports. `GET /audit/verify` walks the chain. Tenant + clearance scoping at the query layer; cross-tenant reads return 404. |
 | **13** | Compatibility with existing **AD processes and TTPs** | **Not covered** | Generic review workflow; no TTP taxonomy or AD process mapping. |
 
-**Summary:** 1 area strong (§12), 4 partial (§6.1 classification + visualisation, §8, §9, §10), 7 not covered. §6.1 classification is now a shipped, explainable baseline; the remaining core §6 capabilities (§6.2–6.5) are not delivered.
+**Summary:** 1 area strong (§12), 6 partial (§6.1, §6.3, §6.4, §8, §9, §10), 5 not covered. Classification, quantitative risk analysis, trajectory prediction and intent/priority are now shipped as deterministic, explainable rule-based baselines; §6.2 (scenarios), §6.5 (responses), §7 (live), §11 (AD coverage) and §13 (TTPs) remain.
 
 ---
 
 ## What an evaluator can do in five minutes
 
-1. `cd backend && python -m pytest -q` — 57 tests; PS-1 spine is `test_exercises.py`, `test_report.py` and `test_classification.py`.
+1. `cd backend && python -m pytest -q` — 65 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py` and `test_analysis.py`.
 2. Start the stack, sign in as `analyst@gotham-demo.in` (`Gotham@2026`).
 3. `EX-ALPHA` is preloaded: 405 s, 30 s cadence, three tracks — one clean, one with a silent tail, one with a 135 s mid-track hole.
 4. Scrub: counts move `1/0/2` → `3/0/0` → `2/1/0` → `1/2/0`. `TRK-C` goes stale *inside its own gap*; nothing is interpolated.
@@ -56,7 +56,7 @@ Two invariants shape everything else:
 ## Honest limitations
 
 - **Not a live system.** No feed connector; the brief's live-operations requirement (§7) is untouched.
-- **No prediction, no intent, no engagement logic.** Replay shows where a track was recorded, never where it is going; the report offers no engagement recommendation.
+- **Prediction is a linear baseline.** It extrapolates recent velocity with a widening uncertainty cone; it does not model a deliberate turn or use an AD asset geometry. Intent hypotheses are rule-derived readings of observable behaviour, not a trained classifier. No engagement recommendation yet.
 - **Classification is a rule-based baseline.** It is explainable and deterministic, not a trained or calibrated model. It does not detect coordinated swarms from formation/coordination behaviour, only from reporting density. `platform_class` on a track is still the supplied file label; inference lives in the separate `classifications` table.
 - **Provenance stops at the row, not the line.** Accepted observations store row fields, not the source line number; re-deriving it would require keeping the original file.
 - **One recording format family.** Timestamped position reports; heterogeneous sensor fragments need adapters that do not exist yet.

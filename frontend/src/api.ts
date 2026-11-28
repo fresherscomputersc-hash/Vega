@@ -212,6 +212,55 @@ export type ClassificationResult = {
   }[]
 }
 
+// ------------------------------------------------------- analysis (§6.3 / §6.4)
+
+export type AnalysisRow = {
+  track_id: string
+  track_ref: string
+  predicted_class: string
+  classification_confidence: number
+  metrics: {
+    available: boolean
+    distance_to_reference_m: number
+    cpa_m: number
+    time_to_cpa_s: number
+    closing: boolean
+    mean_speed_mps: number | null
+    derived_speed_mps: number
+    observation_count: number
+    evidence_observation_ids: string[]
+  }
+  trajectory: {
+    available: boolean
+    model: string
+    horizon_s: number
+    origin: { latitude: number; longitude: number; observed_at: string | null }
+    speed_mps: number
+    heading_deg: number
+    turn_variability: number
+    points: { t_s: number; latitude: number; longitude: number; uncertainty_m: number }[]
+    evidence_observation_ids: string[]
+  }
+  risk: {
+    available: boolean
+    score: number
+    level: 'critical' | 'high' | 'medium' | 'low' | 'unknown'
+    components: Record<string, number>
+    method: string
+  }
+  intents: { intent: string; weight: number; evidence: string[] }[]
+  priority: number
+}
+
+export type AnalysisResult = {
+  exercise_id: string
+  reference_point: { latitude: number; longitude: number; source: string }
+  horizon_s: number
+  method: string
+  track_count: number
+  results: AnalysisRow[]
+}
+
 // ------------------------------------------------------------------ reviews
 
 export type CitationKind = 'observation' | 'track' | 'exercise'

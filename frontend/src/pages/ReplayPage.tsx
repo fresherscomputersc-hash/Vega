@@ -13,6 +13,7 @@ import {
   type ImportResult,
   type ClassificationRow,
   type ClassificationResult,
+  type AnalysisResult,
   type Replay,
   type Review,
   type Timeline,
@@ -134,10 +135,17 @@ export default function ReplayPage() {
     enabled: !!selectedId,
   })
 
+  const analysis = useQuery({
+    queryKey: ['exercise-analysis', selectedId],
+    queryFn: () => api.get<AnalysisResult>(`/exercises/${selectedId}/analysis?horizon_s=300`),
+    enabled: !!selectedId,
+  })
+
   const runClassification = useMutation({
     mutationFn: () => api.post<ClassificationResult>(`/exercises/${selectedId}/classify`),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['exercise-classifications', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercise-analysis', selectedId] })
       qc.invalidateQueries({ queryKey: ['audit'] })
       notify(`Classified ${result.track_count} track${result.track_count === 1 ? '' : 's'}`)
     },
@@ -229,6 +237,23 @@ export default function ReplayPage() {
         map.getCanvas().style.cursor = ''
       })
     }
+    // §6.4 predicted track with an uncertainty cone; kept as a separate source so the
+    // replay frame update never has to know about analysis.
+    if (!map.getSource('prediction')) {
+      map.addSource('prediction', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+      map.addLayer({
+        id: 'prediction-line',
+        type: 'line',
+        source: 'prediction',
+        paint: { 'line-color': '#D5A13C', 'line-width': 1, 'line-dasharray': [2, 2], 'line-opacity': 0.8 },
+      })
+      map.addLayer({
+        id: 'prediction-cone',
+        type: 'circle',
+        source: 'prediction',
+        paint: { 'circle-radius': ['get', 'radius_px'], 'circle-color': '#D5A13C', 'circle-opacity': 0.06 },
+      })
+    }
   }, [mapReady])
 
   // Update positions for the current frame.
@@ -251,6 +276,36 @@ export default function ReplayPage() {
       }))
     src.setData({ type: 'FeatureCollection', features } as any)
   }, [replay.data, mapReady])
+
+  // §6.4 prediction overlay: dashed line of projected fixes + growing uncertainty circles.
+  const [showPrediction, setShowPrediction] = useState(false)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const src = map.getSource('prediction') as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    const rows = showPrediction ? (analysis.data?.results ?? []) : []
+    const lines: any[] = []
+    const cones: any[] = []
+    for (const row of rows) {
+      if (!row.trajectory?.available || !row.trajectory.points.length) continue
+      const coords: [number, number][] = [
+        [row.trajectory.origin.longitude ?? 0, row.trajectory.origin.latitude ?? 0],
+        ...row.trajectory.points.map((p) => [p.longitude, p.latitude] as [number, number]),
+      ]
+      lines.push({
+        type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
+        properties: { track_ref: row.track_ref },
+      })
+      for (const p of row.trajectory.points) {
+        cones.push({
+          type: 'Feature', geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] },
+          properties: { radius_px: Math.max(2, Math.min(40, p.uncertainty_m / 2000)), t_s: p.t_s },
+        })
+      }
+    }
+    src.setData({ type: 'FeatureCollection', features: [...lines, ...cones] } as any)
+  }, [analysis.data, showPrediction, mapReady])
 
   // Frame the exercise extent once per exercise, not on every frame (which would fight
   // the user's pan).
@@ -568,6 +623,15 @@ export default function ReplayPage() {
                     </div>
                   )}
                   <div className="map-legend">
+                    <label className="row gap6 tiny" style={{ marginBottom: 6, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={showPrediction}
+                        onChange={(e) => setShowPrediction(e.target.checked)}
+                        aria-label="Show predicted tracks"
+                      />
+                      predicted tracks (± cone)
+                    </label>
                     <div className="eyebrow" style={{ marginBottom: 4 }}>Track state</div>
                     <div className="legend-row">
                       <span className="legend-swatch" style={{ background: '#5AA87A' }} />
@@ -827,6 +891,62 @@ export default function ReplayPage() {
                     </div>
                   </div>
                 )}
+              </Card>
+
+              {/* ---- §6.3 / §6.4 analysis, risk and prediction ---- */}
+              <Card
+                title="Threat analysis"
+                actions={<Badge tone="neutral">{analysis.data?.track_count ?? 0} ranked</Badge>}
+              >
+                <div className="stack gap8">
+                  <div className="tiny muted">
+                    Quantitative metrics, composite risk and intent hypotheses from recorded fixes.
+                    Priority is risk-led. Prediction is linear extrapolation with an uncertainty cone —
+                    it does not know a deliberate manoeuvre.
+                  </div>
+                  {analysis.isLoading ? (
+                    <Spinner />
+                  ) : analysis.error ? (
+                    <ErrorBox error={analysis.error} />
+                  ) : !analysis.data?.results.length ? (
+                    <Empty>No tracks to analyse.</Empty>
+                  ) : (
+                    <div className="stack gap8">
+                      <div className="tiny muted">
+                        Reference point: {analysis.data.reference_point.latitude.toFixed(3)},{' '}
+                        {analysis.data.reference_point.longitude.toFixed(3)} (
+                        {analysis.data.reference_point.source}) · horizon {analysis.data.horizon_s}s ·{' '}
+                        {analysis.data.results.length} tracks
+                      </div>
+                      {analysis.data.results.map((row) => (
+                        <div key={row.track_id} className="stack gap2">
+                          <div className="row between">
+                            <span className="tiny mono">
+                              #{row.priority} {row.track_ref}
+                            </span>
+                            <Badge tone={
+                              row.risk.level === 'critical' || row.risk.level === 'high' ? 'red' :
+                              row.risk.level === 'medium' ? 'amber' : 'neutral'
+                            }>
+                              {row.risk.level} · {row.risk.score}/100
+                            </Badge>
+                          </div>
+                          <div className="tiny muted">
+                            {row.predicted_class} · {row.metrics.derived_speed_mps} m/s ·{' '}
+                            CPA {row.metrics.cpa_m.toFixed(0)} m in {row.metrics.time_to_cpa_s.toFixed(0)}s ·{' '}
+                            {row.metrics.closing ? 'closing' : 'not closing'}
+                          </div>
+                          {row.intents.length > 0 && (
+                            <div className="tiny muted">
+                              intent: {row.intents.slice(0, 2)
+                                .map((i) => `${i.intent} (${Math.round(i.weight * 100)}%)`).join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </Card>
 
               {/* ---- §6.1 automated classification ---- */}

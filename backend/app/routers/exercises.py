@@ -13,6 +13,7 @@ from ..db import get_db
 from ..deps import audit, get_current_user, require_role
 from ..models import Classification, Exercise, Track, User
 from ..policy import scope_query
+from ..services.analysis import analyse_exercise
 from ..services.classification import classify_exercise, classify_track, _cadence
 from ..services.exercises import (
     ExerciseFileError,
@@ -203,3 +204,28 @@ def preview_classification(exercise_id: str, track_id: str,
     if not track:
         raise HTTPException(404, "Track not found in this exercise")
     return classify_track(db, track, _cadence(db, exercise.id))
+
+
+# --------------------------------------------------------------------- §6.3 / §6.4
+
+@router.get("/{exercise_id}/analysis")
+def analyse(
+    exercise_id: str,
+    ref_lat: float | None = Query(None, ge=-90, le=90, description="Defended-area latitude"),
+    ref_lon: float | None = Query(None, ge=-180, le=180, description="Defended-area longitude"),
+    horizon_s: int = Query(300, ge=30, le=3600),
+    current: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Quantitative metrics, risk, predicted tracks, intent hypotheses and priority (§6.3/§6.4).
+
+    Deterministic from stored rows plus the reference point. Nothing is stored; an analyst
+    records a finding against the observation ids in the response if they want a permanent
+    assessment. Prediction is linear extrapolation with an uncertainty cone, not a claim
+    to know a deliberate manoeuvre.
+    """
+    exercise = _get(db, current, exercise_id)
+    result = analyse_exercise(db, exercise, ref_lat=ref_lat, ref_lon=ref_lon, horizon_s=horizon_s)
+    audit(db, current, "exercise.analyse", exercise.id,
+          f"tracks={result['track_count']} horizon={horizon_s} ref={result['reference_point']['source']}")
+    return result
