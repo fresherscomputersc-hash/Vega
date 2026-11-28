@@ -135,8 +135,10 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | 3 | Quantitative metrics + risk scoring (§6.3) | ✅ Baseline done; behaviour-pattern catalogue next |
 | 4 | Trajectory prediction, intent hypotheses and priority (§6.4) | ✅ Baseline done; manoeuvre-aware model next |
 | 5 | Response options + AD coverage/assets/engagement zones (§6.5, §11) | ✅ Baseline done; optimisation and 3D envelopes next |
-| 6 | Live adapter, training mode, TTP mapping (§7, §8, §13) | 📋 Planned |
-| 7 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
+| 6 | Training mode (§7) | ✅ Done |
+| 7 | Live adapter + per-vector format adapters (§7, §8) | 📋 Planned |
+| 8 | TTP mapping and AD process compatibility (§13) | 📋 Planned |
+| 9 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
 
 Detailed per-requirement status: [`docs/PS1_COVERAGE.md`](docs/PS1_COVERAGE.md). Open engineering issues: [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md). Security model: [`docs/SECURITY.md`](docs/SECURITY.md).
 

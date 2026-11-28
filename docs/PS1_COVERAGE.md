@@ -31,8 +31,8 @@ Two invariants shape everything else:
 | **6.5** | **Decision-ready responses** to counter threats | **Partial — advisory planner shipped** | `GET /exercises/{id}/responses` ranks one option per priority track, matched to available AD assets and predicted engagement windows, with expected effectiveness and rationale. Each option names its cited observations and requires human authorisation; the API auditable and states "no assignment, firing, guidance or automated action". Rule-based matching only; no asset optimisation or TTP-specific playbooks yet. |
 | **7** | Continuous near-real-time analysis; **live operations and training modes** | **Partial — training mode shipped** | Scenario materialisation gives a repeatable training mode over the same analysis engine. No live feed connector: import is file upload plus scenario generation, with no streaming, radar/ADS-B interface or live clock. All data is synthetic (`is_synthetic: true`). |
 | **8** | **Custom formats for ingestion of all enemy vectors** | **Partial** | CSV and JSON import with column aliases, ISO-8601 parsing, coordinate validation, per-row error reporting with line numbers (`app/services/exercises.py:normalise_rows`). One format family only: timestamped position reports. No radar/UAV/missile/swarm adapters or schema registry. |
-| **9** | High **reliability and consistency** in classification, prioritisation and analysis | **Partial** | Deterministic replay and the evidence gate give consistency to saved reviews. Classification is deterministic and its features/scores are pinned by tests (`test_features_and_scores_are_deterministic`), but there is no calibrated model evaluation harness and no prioritisation yet. |
-| **10** | Effective visualisation of air threat manifestation for dynamic situational understanding | **Partial** | Map, scrubber, state counts, per-track coverage strip and gap disclosure. It is exercise playback, not threat manifestation. |
+| **9** | High **reliability and consistency** in classification, prioritisation and analysis | **Partial** | Deterministic replay and the evidence gate give consistency to saved reviews. Classification and analysis are deterministic, with features, scores, prediction and priority pinned by tests (`test_features_and_scores_are_deterministic`, `test_analysis.py`); all analysis methods are versioned in each response. No calibrated model evaluation harness or regression corpus exists yet. |
+| **10** | Effective visualisation of air threat manifestation for dynamic situational understanding | **Partial** | Map, scrubber, state counts, per-track coverage strip and gap disclosure, plus classification, analysis, prediction, coverage and response overlays. Scenario archetypes generate synthetic manifestations; no dedicated multi-scenario comparison view yet. |
 | **11** | Visualisation of **air defence coverage, assets and engagement zones** | **Partial — shipped** | `ad_assets` table, asset registration API, and `GET /coverage` compute per-asset radius/altitude envelope and which predicted tracks enter it with time windows. The replay map draws coverage circles and a decision panel shows the resulting options. Two synthetic assets are seeded. No terrain masking, real order-of-battle import or 3D altitude envelope yet. |
 | **12** | **Auditability and traceability** of assessments and recommendations | **Strong (within the exercise)** | Typed citations resolve at read time via `citation_rows()`; the report prints resolved rows verbatim and computes its traceability share. Hash-chained audit covers imports, replays, findings, decisions, report reads/exports. `GET /audit/verify` walks the chain. Tenant + clearance scoping at the query layer; cross-tenant reads return 404. |
 | **13** | Compatibility with existing **AD processes and TTPs** | **Not covered** | Generic review workflow; no TTP taxonomy or AD process mapping. |
@@ -68,14 +68,12 @@ Two invariants shape everything else:
 
 ## Roadmap to close the gap
 
-The shipped spine — deterministic replay, citation gating, reviewed reports, tenant scoping, hash-chained audit — is the substrate. Planned, in dependency order:
+The shipped spine — deterministic replay, citation gating, reviewed reports, tenant scoping, hash-chained audit — plus rule-based baselines for every §6 capability is the substrate. Planned, in dependency order:
 
-1. **§6.1** Feature extraction + classification engine with confidence and explanation; change the tripwire test to assert provenance rather than forbid inference.
-2. **§6.2** Threat-manifestation scenario library and encoded air picture.
-3. **§6.3** Quantitative metrics + qualitative behaviour patterns + risk scoring.
-4. **§6.4** State estimation, trajectory prediction, intent hypotheses, priority ranking.
-5. **§6.5 / §11** Response options + AD coverage/assets/engagement zones.
-6. **§7 / §8 / §13** Live adapter, training mode, per-vector format adapters, TTP mapping.
-7. **§9 / §13** Reliability eval harness, PostgreSQL verification, deployment hardening (OIDC/SAML, usable MFA, immutable audit export).
+1. **§8** Per-vector format adapters and a schema registry (radar, UAV, missile, swarm fragments) behind a common observation shape.
+2. **§7** Live feed connector over that adapter layer, with a live clock and continuous analysis.
+3. **§13** TTP taxonomy mapped to classification, intent and response playbooks, compatible with existing AD processes.
+4. **§9** A versioned regression corpus and reliability harness for the analysis models; report integration for risk and priority.
+5. **Hardening** PostgreSQL verification (KI-26), Docker Compose execution (KI-14), OIDC/SAML (KI-01), usable MFA (KI-27), token revocation (KI-05) and immutable audit export.
 
 Both go/no-go metrics remain measurable today: **time to a reviewed report** and **source traceability** (target 100%). The analysis capabilities above are new products with their own evidence requirements; claiming them without validated models would cost the first customer's trust.
