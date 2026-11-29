@@ -26,7 +26,7 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | AD coverage, assets and engagement-zone visualisation | 11 | ✅ **Shipped (2D envelope)** |
 | Training mode via scenario generation | 7 | ✅ **Shipped** |
 | Live operations mode (push-driven synthetic batches) | 7 | ✅ **Shipped (no external feed)** |
-| Reliability/regression eval harness for classification & analysis | 9 | 📋 **Planned** |
+| Reliability/regression eval harness for classification & analysis | 9 | ✅ **Shipped (corpus_v1)** |
 | Open TTP mapping & AD process playbooks | 13 | ✅ **Shipped (open catalogue)** |
 | Identity federation (OIDC/SAML), usable MFA, hardened deployment | 13 | 📋 **Planned** |
 
@@ -119,7 +119,7 @@ Demo sign-in (synthetic data, shared password `Gotham@2026`):
 ### Verify
 
 ```bash
-cd backend && python -m pytest -q          # 103 passed (SQLite)
+cd backend && python -m pytest -q          # 110 passed (SQLite)
 cd ../frontend && npm run typecheck && npm run build && node e2e/smoke.mjs   # 39/39 browser checks
 ```
 
@@ -141,7 +141,7 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | 7 | Push-driven live mode (§7) | ✅ Done (synthetic, no external feed) |
 | 7a | Per-vector format adapters (§8) | ✅ Done (6 adapters) |
 | 8 | TTP mapping and AD process compatibility (§13) | ✅ Done (open catalogue) |
-| 9 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
+| 9 | PostgreSQL verification, deployment hardening, calibrated model evaluation (§9, §13) | 📋 Planned |
 
 Detailed per-requirement status: [`docs/PS1_COVERAGE.md`](docs/PS1_COVERAGE.md). Open engineering issues: [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md). Security model: [`docs/SECURITY.md`](docs/SECURITY.md).
 
