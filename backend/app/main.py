@@ -14,7 +14,7 @@ import os
 
 from .db import Base, engine, SessionLocal
 from .config import get_settings
-from .routers import auth, orgs, adapters, scenarios, defence, ttp, exercises, reviews, audit, admin
+from .routers import auth, orgs, adapters, scenarios, defence, ttp, live, exercises, reviews, audit, admin
 
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","msg":"%(message)s"}')
 log = logging.getLogger("vega")
@@ -46,7 +46,7 @@ async def observability_and_limits(request: Request, call_next):
 async def validation_handler(request: Request, exc: RequestValidationError):
     return JSONResponse({"detail": "Validation error", "errors": exc.errors()}, status_code=422)
 
-for r in (auth, orgs, adapters, scenarios, defence, ttp, exercises, reviews, audit, admin):
+for r in (auth, orgs, adapters, scenarios, defence, ttp, live, exercises, reviews, audit, admin):
     app.include_router(r.router)
 
 @app.get("/api/v1/health")

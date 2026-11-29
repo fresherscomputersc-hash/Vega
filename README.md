@@ -25,7 +25,7 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | Decision-ready response options matched to available assets | 6.5 | ✅ **Shipped (advisory baseline)** |
 | AD coverage, assets and engagement-zone visualisation | 11 | ✅ **Shipped (2D envelope)** |
 | Training mode via scenario generation | 7 | ✅ **Shipped** |
-| Live-feed adapter | 7 | 📋 **Planned** |
+| Live operations mode (push-driven synthetic batches) | 7 | ✅ **Shipped (no external feed)** |
 | Reliability/regression eval harness for classification & analysis | 9 | 📋 **Planned** |
 | Open TTP mapping & AD process playbooks | 13 | ✅ **Shipped (open catalogue)** |
 | Identity federation (OIDC/SAML), usable MFA, hardened deployment | 13 | 📋 **Planned** |
@@ -119,7 +119,7 @@ Demo sign-in (synthetic data, shared password `Gotham@2026`):
 ### Verify
 
 ```bash
-cd backend && python -m pytest -q          # 96 passed (SQLite)
+cd backend && python -m pytest -q          # 103 passed (SQLite)
 cd ../frontend && npm run typecheck && npm run build && node e2e/smoke.mjs   # 39/39 browser checks
 ```
 
@@ -138,7 +138,7 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | 4 | Trajectory prediction, intent hypotheses and priority (§6.4) | ✅ Baseline done; manoeuvre-aware model next |
 | 5 | Response options + AD coverage/assets/engagement zones (§6.5, §11) | ✅ Baseline done; optimisation and 3D envelopes next |
 | 6 | Training mode (§7) | ✅ Done |
-| 7 | Live adapter (§7) | 📋 Planned |
+| 7 | Push-driven live mode (§7) | ✅ Done (synthetic, no external feed) |
 | 7a | Per-vector format adapters (§8) | ✅ Done (6 adapters) |
 | 8 | TTP mapping and AD process compatibility (§13) | ✅ Done (open catalogue) |
 | 9 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
