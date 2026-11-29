@@ -14,6 +14,7 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | Layer | PS-1 § | Status |
 |---|---|---|
 | Custom-format ingestion & normalisation (CSV/JSON, aliases, per-row errors) | 8 | ✅ **Shipped** |
+| Per-vector adapters (radar, ADS-B, UAV telemetry, missile warning, swarm) | 8 | ✅ **Shipped (6-adapter registry)** |
 | Deterministic multi-target replay with gap disclosure (no interpolation) | 6.1 (visualisation) | ✅ **Shipped** |
 | Findings, evidence gate, reviewer workflow, traceable report | 12 | ✅ **Shipped** |
 | Tenant + clearance scoping, hash-chained tamper-evident audit | 12 | ✅ **Shipped** |
@@ -117,7 +118,7 @@ Demo sign-in (synthetic data, shared password `Gotham@2026`):
 ### Verify
 
 ```bash
-cd backend && python -m pytest -q          # 81 passed (SQLite)
+cd backend && python -m pytest -q          # 90 passed (SQLite)
 cd ../frontend && npm run typecheck && npm run build && node e2e/smoke.mjs   # 39/39 browser checks
 ```
 
@@ -136,7 +137,8 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | 4 | Trajectory prediction, intent hypotheses and priority (§6.4) | ✅ Baseline done; manoeuvre-aware model next |
 | 5 | Response options + AD coverage/assets/engagement zones (§6.5, §11) | ✅ Baseline done; optimisation and 3D envelopes next |
 | 6 | Training mode (§7) | ✅ Done |
-| 7 | Live adapter + per-vector format adapters (§7, §8) | 📋 Planned |
+| 7 | Live adapter (§7) | 📋 Planned |
+| 7a | Per-vector format adapters (§8) | ✅ Done (6 adapters) |
 | 8 | TTP mapping and AD process compatibility (§13) | 📋 Planned |
 | 9 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
 

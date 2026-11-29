@@ -30,7 +30,7 @@ Two invariants shape everything else:
 | **6.4** | **Intent and priority assessment with predictive trajectory modelling** | **Partial — baseline shipped** | The same endpoint returns linear ENU trajectory extrapolation with a growing uncertainty cone (`model: linear_enu_v1`), rule-derived intent hypotheses with supporting evidence, and tracks ranked by risk/intent/confidence. No manoeuvre model, no learned intent classifier, no AD-asset-based engagement windows yet. |
 | **6.5** | **Decision-ready responses** to counter threats | **Partial — advisory planner shipped** | `GET /exercises/{id}/responses` ranks one option per priority track, matched to available AD assets and predicted engagement windows, with expected effectiveness and rationale. Each option names its cited observations and requires human authorisation; the API auditable and states "no assignment, firing, guidance or automated action". Rule-based matching only; no asset optimisation or TTP-specific playbooks yet. |
 | **7** | Continuous near-real-time analysis; **live operations and training modes** | **Partial — training mode shipped** | Scenario materialisation gives a repeatable training mode over the same analysis engine. No live feed connector: import is file upload plus scenario generation, with no streaming, radar/ADS-B interface or live clock. All data is synthetic (`is_synthetic: true`). |
-| **8** | **Custom formats for ingestion of all enemy vectors** | **Partial** | CSV and JSON import with column aliases, ISO-8601 parsing, coordinate validation, per-row error reporting with line numbers (`app/services/exercises.py:normalise_rows`). One format family only: timestamped position reports. No radar/UAV/missile/swarm adapters or schema registry. |
+| **8** | **Custom formats for ingestion of all enemy vectors** | **Partial — schema registry shipped** | CSV and JSON import with column aliases, ISO-8601 parsing, coordinate validation and per-row errors. `GET /adapters` exposes a six-entry registry: `generic`, `radar` (lat/lon or range+bearing), `adsb`, `uav_telemetry`, `missile_warning` and `swarm_report`. Each adapter normalises into the canonical observation model with source line numbers preserved, and the UI exposes a source-vector selector. Adapters never infer a class. No live streaming sources or automatic source detection yet. |
 | **9** | High **reliability and consistency** in classification, prioritisation and analysis | **Partial** | Deterministic replay and the evidence gate give consistency to saved reviews. Classification and analysis are deterministic, with features, scores, prediction and priority pinned by tests (`test_features_and_scores_are_deterministic`, `test_analysis.py`); all analysis methods are versioned in each response. No calibrated model evaluation harness or regression corpus exists yet. |
 | **10** | Effective visualisation of air threat manifestation for dynamic situational understanding | **Partial** | Map, scrubber, state counts, per-track coverage strip and gap disclosure, plus classification, analysis, prediction, coverage and response overlays. Scenario archetypes generate synthetic manifestations; no dedicated multi-scenario comparison view yet. |
 | **11** | Visualisation of **air defence coverage, assets and engagement zones** | **Partial — shipped** | `ad_assets` table, asset registration API, and `GET /coverage` compute per-asset radius/altitude envelope and which predicted tracks enter it with time windows. The replay map draws coverage circles and a decision panel shows the resulting options. Two synthetic assets are seeded. No terrain masking, real order-of-battle import or 3D altitude envelope yet. |
@@ -43,7 +43,7 @@ Two invariants shape everything else:
 
 ## What an evaluator can do in five minutes
 
-1. `cd backend && python -m pytest -q` — 81 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py`, `test_analysis.py`, `test_scenarios.py` and `test_defence.py`. Concurrent audit appends are covered in `test_security.py`.
+1. `cd backend && python -m pytest -q` — 90 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py`, `test_analysis.py`, `test_scenarios.py`, `test_defence.py` and `test_adapters.py`. Concurrent audit appends are covered in `test_security.py`.
 2. Start the stack, sign in as `analyst@gotham-demo.in` (`Gotham@2026`).
 3. `EX-ALPHA` is preloaded: 405 s, 30 s cadence, three tracks — one clean, one with a silent tail, one with a 135 s mid-track hole.
 4. Scrub: counts move `1/0/2` → `3/0/0` → `2/1/0` → `1/2/0`. `TRK-C` goes stale *inside its own gap*; nothing is interpolated.
@@ -59,7 +59,7 @@ Two invariants shape everything else:
 - **Prediction and response are rule-based baselines.** Prediction extrapolates recent velocity with a widening uncertainty cone; it does not model a deliberate turn. Intent hypotheses are rule-derived readings of observable behaviour, not a trained classifier. Response options are advisory matching against asset envelopes, not an optimised allocation or TTP playbook.
 - **Classification is a rule-based baseline.** It is explainable and deterministic, not a trained or calibrated model. It does not detect coordinated swarms from formation/coordination behaviour, only from reporting density. `platform_class` on a track is still the supplied file label; inference lives in the separate `classifications` table.
 - **Provenance stops at the row, not the line.** Accepted observations store row fields, not the source line number; re-deriving it would require keeping the original file.
-- **One recording format family.** Timestamped position reports; heterogeneous sensor fragments need adapters that do not exist yet.
+- **Import is still file-based.** Adapters normalise six source shapes, but selection is manual and there is no auto-detection or streaming source; see §7.
 - **Single-node scale.** Exercise-sized files (hundreds to low thousands of rows), 200,000-row / 25 MB caps; no streaming ingestion, partitioning or feed-scale benchmark.
 - **Frontend has no unit tests.** Covered by typecheck, production build and 39 browser checks in `frontend/e2e/smoke.mjs`, no component-test framework.
 - **No PostgreSQL run** (KI-26), **Docker Compose never executed** (KI-14).
@@ -70,8 +70,8 @@ Two invariants shape everything else:
 
 The shipped spine — deterministic replay, citation gating, reviewed reports, tenant scoping, hash-chained audit — plus rule-based baselines for every §6 capability is the substrate. Planned, in dependency order:
 
-1. **§8** Per-vector format adapters and a schema registry (radar, UAV, missile, swarm fragments) behind a common observation shape.
-2. **§7** Live feed connector over that adapter layer, with a live clock and continuous analysis.
+1. **§8** Auto-detection of source shape and additional adapters beyond the six shipped.
+2. **§7** Live feed connector over the adapter layer, with a live clock and continuous analysis.
 3. **§13** TTP taxonomy mapped to classification, intent and response playbooks, compatible with existing AD processes.
 4. **§9** A versioned regression corpus and reliability harness for the analysis models; report integration for risk and priority.
 5. **Hardening** PostgreSQL verification (KI-26), Docker Compose execution (KI-14), OIDC/SAML (KI-01), usable MFA (KI-27), token revocation (KI-05) and immutable audit export.

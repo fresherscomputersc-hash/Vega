@@ -73,6 +73,7 @@ async def create_exercise(
     code: str = Form(""),
     classification: str = Form("INTERNAL"),
     stale_after_s: int = Form(30),
+    adapter: str = Form("generic"),
     current: User = Depends(require_role(*WRITE_ROLES)),
     db: Session = Depends(get_db),
 ):
@@ -89,6 +90,7 @@ async def create_exercise(
             classification=classification,
             code=code,
             stale_after_s=stale_after_s,
+            adapter=adapter,
         )
     except ExerciseFileError as exc:
         audit(db, current, "exercise.import_failed", "", f"{file.filename}: {exc}")

@@ -154,6 +154,7 @@ def ingest_exercise(
     classification: str = "INTERNAL",
     code: str = "",
     stale_after_s: int = 30,
+    adapter: str = "generic",
 ) -> dict:
     """Create an exercise from an uploaded file.
 
@@ -171,7 +172,22 @@ def ingest_exercise(
     if len(rows) > MAX_ROWS:
         raise ExerciseFileError(f"File has {len(rows)} rows; the limit is {MAX_ROWS}")
 
+    # §8 — per-vector adapters turn a source-specific shape into the canonical
+    # observation model. Adapter errors are merged with validation errors so every
+    # rejected source row is reported once. The generic adapter is a shape-preserving
+    # identity, so existing CSV/JSON imports are unchanged.
+    if adapter != "generic":
+        from .adapters import adapt_rows
+        rows, adapter_errors = adapt_rows(adapter, rows)
+        if not rows:
+            first = adapter_errors[0]["reason"] if adapter_errors else "unknown"
+            raise ExerciseFileError(f"No usable rows after {adapter} adaptation. First problem: {first}")
+    else:
+        adapter_errors = []
+
+    source_rows = len(rows)
     accepted, errors = normalise_rows(rows)
+    errors = sorted(adapter_errors + errors, key=lambda e: e["line"])
     if not accepted:
         raise ExerciseFileError(
             "No usable rows. First problem: " + (errors[0]["reason"] if errors else "unknown")
@@ -195,7 +211,8 @@ def ingest_exercise(
         created_by=user.email,
         provenance={
             "source_file": filename or "",
-            "rows_supplied": len(rows),
+            "adapter": adapter,
+            "rows_supplied": source_rows,
             "rows_accepted": len(accepted),
             "rows_rejected": len(errors),
             "window_start": min(times).isoformat(),
@@ -242,7 +259,8 @@ def ingest_exercise(
     db.commit()
     return {
         "exercise_id": exercise.id,
-        "rows_supplied": len(rows),
+        "adapter": adapter,
+        "rows_supplied": source_rows,
         "rows_accepted": len(accepted),
         "rows_rejected": len(errors),
         "tracks": len(tracks),

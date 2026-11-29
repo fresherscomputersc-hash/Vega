@@ -65,7 +65,17 @@ export default function ReplayPage() {
   const [importName, setImportName] = useState('')
   const [importCode, setImportCode] = useState('')
   const [importStale, setImportStale] = useState(30)
+  const [importAdapter, setImportAdapter] = useState('generic')
   const [importFile, setImportFile] = useState<File | null>(null)
+
+  // §8 — per-vector adapter registry.
+  const adapterRegistry = useQuery({
+    queryKey: ['adapters'],
+    queryFn: () => api.get<{
+      count: number
+      adapters: { id: string; description: string; shape: string; required: string[] }[]
+    }>('/adapters'),
+  })
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [showImport, setShowImport] = useState(false)
   const [showScenarios, setShowScenarios] = useState(false)
@@ -416,6 +426,7 @@ export default function ReplayPage() {
       fd.append('name', importName || importFile.name)
       fd.append('code', importCode)
       fd.append('stale_after_s', String(importStale))
+      fd.append('adapter', importAdapter)
       return api.upload<ImportResult>('/exercises', fd)
     },
     onSuccess: (r) => {
@@ -591,6 +602,19 @@ export default function ReplayPage() {
                 value={importStale}
                 onChange={(e) => setImportStale(Number(e.target.value))}
               />
+            </div>
+            <div className="field">
+              <span className="label">Source vector / adapter</span>
+              <select
+                className="input"
+                value={importAdapter}
+                onChange={(e) => setImportAdapter(e.target.value)}
+                aria-label="Source vector adapter"
+              >
+                {(adapterRegistry.data?.adapters ?? [{ id: 'generic', description: 'Canonical position reports' }]).map((a) => (
+                  <option key={a.id} value={a.id}>{a.id} — {a.description}</option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <span className="label">File (.csv or .json)</span>
