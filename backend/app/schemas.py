@@ -28,6 +28,23 @@ class UserOut(BaseModel):
     clearance: str = "INTERNAL"
     mfa_enabled: bool = False
 
+class MfaEnrollRequest(BaseModel):
+    # Re-authentication: a stolen token alone must not enrol a new authenticator.
+    password: str
+
+class MfaCodeRequest(BaseModel):
+    code: str
+
+class MfaStatus(BaseModel):
+    mfa_enabled: bool
+    enrolled: bool
+
+class MfaEnrollment(BaseModel):
+    secret: str
+    otpauth_uri: str
+    mfa_enabled: bool = False
+    boundary: str = "The secret is shown once. Store it in the authenticator now; it is not returned again."
+
 class OrgCreate(BaseModel):
     name: str
     code: str

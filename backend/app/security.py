@@ -1,4 +1,5 @@
 """Auth helpers: bcrypt hashing + JWT. No secrets logged."""
+import uuid
 import bcrypt
 from datetime import datetime, timedelta, timezone
 from jose import jwt
@@ -17,7 +18,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(subject: str, extra: dict | None = None) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": subject, "exp": expire}
+    payload = {"sub": subject, "exp": expire, "jti": uuid.uuid4().hex}
     if extra:
         payload.update(extra)
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)

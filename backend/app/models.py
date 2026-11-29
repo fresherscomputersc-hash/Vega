@@ -12,6 +12,8 @@ from it:
     reviews        a review opened against an exercise
     findings       a statement in that review, citing stored observations
 
+Plus ``revoked_tokens``, the denylist that makes logout take effect before a JWT expires.
+
 There is no entity register, no document store and no connector table, because the product
 does not do those things.
 """
@@ -54,6 +56,22 @@ class User(Base):
     last_login_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=now)
     organization = relationship("Organization", back_populates="users")
+
+
+class RevokedToken(Base):
+    """A JWT denied before its natural expiry (PS-1 §12, KI-05).
+
+    Keyed by the token's ``jti``. Logout and MFA changes write here; ``get_current_user``
+    refuses a token whose ``jti`` is present. Expired rows are pruned opportunistically so
+    the table stays small.
+    """
+    __tablename__ = "revoked_tokens"
+    id = Column(String, primary_key=True)                     # the token's jti
+    user_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    expires_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, default=now)
+    reason = Column(String, default="")
+
 
 class Exercise(Base):
     """A recorded airspace exercise: a fixed set of timestamped track observations.

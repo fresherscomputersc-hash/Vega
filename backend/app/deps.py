@@ -4,7 +4,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from .db import get_db
-from .models import User
+from .models import RevokedToken, User
 from .security import decode_token
 
 oauth2 = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=True)
@@ -25,6 +25,9 @@ def get_current_user(request: Request, token: str = Depends(oauth2), db: Session
             raise HTTPException(status_code=401, detail="Invalid token")
     except Exception:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+    jti = payload.get("jti")
+    if jti and db.query(RevokedToken.id).filter(RevokedToken.id == jti).first():
+        raise HTTPException(status_code=401, detail="Token has been revoked")
     user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="User not found or inactive")
