@@ -35,15 +35,15 @@ Two invariants shape everything else:
 | **10** | Effective visualisation of air threat manifestation for dynamic situational understanding | **Partial** | Map, scrubber, state counts, per-track coverage strip and gap disclosure, plus classification, analysis, prediction, coverage and response overlays. Scenario archetypes generate synthetic manifestations; no dedicated multi-scenario comparison view yet. |
 | **11** | Visualisation of **air defence coverage, assets and engagement zones** | **Partial — shipped** | `ad_assets` table, asset registration API, and `GET /coverage` compute per-asset radius/altitude envelope and which predicted tracks enter it with time windows. The replay map draws coverage circles and a decision panel shows the resulting options. Two synthetic assets are seeded. No terrain masking, real order-of-battle import or 3D altitude envelope yet. |
 | **12** | **Auditability and traceability** of assessments and recommendations | **Strong (within the exercise)** | Typed citations resolve at read time via `citation_rows()`; the report prints resolved rows verbatim and computes its traceability share. Hash-chained audit covers imports, replays, findings, decisions, report reads/exports. `GET /audit/verify` walks the chain. Tenant + clearance scoping at the query layer; cross-tenant reads return 404. |
-| **13** | Compatibility with existing **AD processes and TTPs** | **Not covered** | Generic review workflow; no TTP taxonomy or AD process mapping. |
+| **13** | Compatibility with existing **AD processes and TTPs** | **Partial — open TTP mapping shipped** | `GET /ttps` exposes a seven-entry, open exercise-grade catalogue with named tactics, AD process phases (detect → identify → prioritise → respond → review) and human-authorised playbooks. `GET /exercises/{id}/ttp` maps each analysed track to the tactics its signals support, with evidence ids. Ids can be rebound to an organisation's own TTP register. No classified doctrine, no bidirectional import of an external TTP register, and no formal process conformance certification. |
 
-**Summary:** 1 area strong (§12), 10 partial (§6.1–6.5, §7, §8, §9, §10, §11), 2 not covered. Every core §6 capability now has a shipped, deterministic, explainable baseline. Remaining: live feed connector (§7 full), TTP mapping (§13), and hardening/deployment gaps in KI. All prediction and response logic is advisory; no automated action.
+**Summary:** 1 area strong (§12), 11 partial (§6.1–6.5, §7–11, §13), 1 not covered. Every core §6 capability, the ingestion adapters, and an open TTP mapping now have shipped, deterministic, explainable baselines. Remaining: live feed connector (§7 full), a measured reliability harness (§9), and hardening/deployment gaps in KI. All prediction, response and playbook logic is advisory; no automated action.
 
 ---
 
 ## What an evaluator can do in five minutes
 
-1. `cd backend && python -m pytest -q` — 90 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py`, `test_analysis.py`, `test_scenarios.py`, `test_defence.py` and `test_adapters.py`. Concurrent audit appends are covered in `test_security.py`.
+1. `cd backend && python -m pytest -q` — 96 tests; PS-1 spine is `test_exercises.py`, `test_report.py`, `test_classification.py`, `test_analysis.py`, `test_scenarios.py`, `test_defence.py`, `test_adapters.py` and `test_ttp.py`. Concurrent audit appends are covered in `test_security.py`.
 2. Start the stack, sign in as `analyst@gotham-demo.in` (`Gotham@2026`).
 3. `EX-ALPHA` is preloaded: 405 s, 30 s cadence, three tracks — one clean, one with a silent tail, one with a 135 s mid-track hole.
 4. Scrub: counts move `1/0/2` → `3/0/0` → `2/1/0` → `1/2/0`. `TRK-C` goes stale *inside its own gap*; nothing is interpolated.
@@ -72,7 +72,7 @@ The shipped spine — deterministic replay, citation gating, reviewed reports, t
 
 1. **§8** Auto-detection of source shape and additional adapters beyond the six shipped.
 2. **§7** Live feed connector over the adapter layer, with a live clock and continuous analysis.
-3. **§13** TTP taxonomy mapped to classification, intent and response playbooks, compatible with existing AD processes.
+3. **§13** Rebind TTP ids to an organisation's own register and import/export playbooks; formal process conformance.
 4. **§9** A versioned regression corpus and reliability harness for the analysis models; report integration for risk and priority.
 5. **Hardening** PostgreSQL verification (KI-26), Docker Compose execution (KI-14), OIDC/SAML (KI-01), usable MFA (KI-27), token revocation (KI-05) and immutable audit export.
 

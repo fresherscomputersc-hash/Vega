@@ -27,6 +27,7 @@ Built for **AADC Defence Innovation Challenge 2026 — Problem Statement 1**.
 | Training mode via scenario generation | 7 | ✅ **Shipped** |
 | Live-feed adapter | 7 | 📋 **Planned** |
 | Reliability/regression eval harness for classification & analysis | 9 | 📋 **Planned** |
+| Open TTP mapping & AD process playbooks | 13 | ✅ **Shipped (open catalogue)** |
 | Identity federation (OIDC/SAML), usable MFA, hardened deployment | 13 | 📋 **Planned** |
 
 **What runs today:** import → replay → **classify tracks from recorded features** → **analyse risk, intent, priority and predicted tracks** → record a cited finding → reviewer approves → compile a report whose statements resolve to stored rows. Classification, risk and prediction are explicit, audited, deterministic rule-based baselines; trained models and manoeuvre-aware prediction are still planned. Everything else above is the specified target, not a claim of working code.
@@ -118,7 +119,7 @@ Demo sign-in (synthetic data, shared password `Gotham@2026`):
 ### Verify
 
 ```bash
-cd backend && python -m pytest -q          # 90 passed (SQLite)
+cd backend && python -m pytest -q          # 96 passed (SQLite)
 cd ../frontend && npm run typecheck && npm run build && node e2e/smoke.mjs   # 39/39 browser checks
 ```
 
@@ -139,7 +140,7 @@ The seeded `EX-ALPHA` exercise is a 405 s recording with three tracks: one repor
 | 6 | Training mode (§7) | ✅ Done |
 | 7 | Live adapter (§7) | 📋 Planned |
 | 7a | Per-vector format adapters (§8) | ✅ Done (6 adapters) |
-| 8 | TTP mapping and AD process compatibility (§13) | 📋 Planned |
+| 8 | TTP mapping and AD process compatibility (§13) | ✅ Done (open catalogue) |
 | 9 | Reliability eval harness, PostgreSQL verification, deployment hardening (§9, §13) | 📋 Planned |
 
 Detailed per-requirement status: [`docs/PS1_COVERAGE.md`](docs/PS1_COVERAGE.md). Open engineering issues: [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md). Security model: [`docs/SECURITY.md`](docs/SECURITY.md).

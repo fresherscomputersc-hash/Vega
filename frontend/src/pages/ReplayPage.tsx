@@ -19,6 +19,7 @@ import {
   type ScenarioMaterialised,
   type CoverageResult,
   type ResponseResult,
+  type TTPMap,
   type Replay,
   type Review,
   type Timeline,
@@ -177,6 +178,11 @@ export default function ReplayPage() {
   const responses = useQuery({
     queryKey: ['exercise-responses', selectedId],
     queryFn: () => api.get<ResponseResult>(`/exercises/${selectedId}/responses`),
+    enabled: !!selectedId,
+  })
+  const ttp = useQuery({
+    queryKey: ['exercise-ttp', selectedId],
+    queryFn: () => api.get<TTPMap>(`/exercises/${selectedId}/ttp`),
     enabled: !!selectedId,
   })
 
@@ -1147,6 +1153,52 @@ export default function ReplayPage() {
                                 .map((i) => `${i.intent} (${Math.round(i.weight * 100)}%)`).join(' · ')}
                             </div>
                           )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              {/* ---- §13 TTP mapping and AD process compatibility ---- */}
+              <Card
+                title="TTP mapping"
+                actions={<Badge tone="neutral">{ttp.data?.catalogue_size ?? 0} catalogue</Badge>}
+              >
+                <div className="stack gap8">
+                  <div className="tiny muted">
+                    Open exercise-grade tactics mapped from the analysed signals, with the AD process
+                    phase and a human-authorised playbook. Advisory only; no automated action.
+                  </div>
+                  {ttp.isLoading ? (
+                    <Spinner />
+                  ) : ttp.error ? (
+                    <ErrorBox error={ttp.error} />
+                  ) : !ttp.data?.mappings.length ? (
+                    <Empty>No tracks to map.</Empty>
+                  ) : (
+                    <div className="stack gap8">
+                      {ttp.data.mappings.map((row) => (
+                        <div key={row.track_id} className="stack gap2">
+                          <div className="row between">
+                            <span className="tiny mono">#{row.priority} {row.track_ref}</span>
+                            <Badge tone={row.risk.level === 'high' || row.risk.level === 'critical' ? 'red' : 'neutral'}>
+                              {row.mappings.length} TTP{row.mappings.length === 1 ? '' : 's'}
+                            </Badge>
+                          </div>
+                          {row.mappings.length === 0 ? (
+                            <div className="tiny muted">No tactic signature matched.</div>
+                          ) : row.mappings.map((m) => (
+                            <div key={m.id} className="stack gap2">
+                              <div className="tiny">
+                                <strong>{m.id} · {m.name}</strong> — {m.ad_phase}
+                              </div>
+                              <div className="tiny muted">Signals: {m.signals.join(', ')}</div>
+                              <div className="tiny muted">
+                                Playbook: {m.playbook[0]} · {m.evidence_observation_ids.length} cited fixes
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       ))}
                     </div>

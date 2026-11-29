@@ -353,6 +353,33 @@ export type ResponseResult = {
   boundary: string
 }
 
+// ----------------------------------------------------------- ttp (§13)
+
+export type TTPMap = {
+  exercise_id: string
+  method: string
+  catalogue_size: number
+  track_count: number
+  mappings: {
+    track_id: string
+    track_ref: string
+    priority: number
+    predicted_class: string
+    risk: { score: number; level: string }
+    mappings: {
+      id: string
+      name: string
+      tactic: string
+      ad_phase: string
+      signals: string[]
+      playbook: string[]
+      evidence_observation_ids: string[]
+      human_authorisation_required: boolean
+    }[]
+  }[]
+  boundary: string
+}
+
 // ------------------------------------------------------------------ reviews
 
 export type CitationKind = 'observation' | 'track' | 'exercise'
