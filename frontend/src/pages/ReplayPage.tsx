@@ -20,6 +20,9 @@ import {
   type CoverageResult,
   type ResponseResult,
   type TTPMap,
+  type LiveStatus,
+  type LiveStart,
+  type LiveBatch,
   type Replay,
   type Review,
   type Timeline,
@@ -80,6 +83,7 @@ export default function ReplayPage() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const [showImport, setShowImport] = useState(false)
   const [showScenarios, setShowScenarios] = useState(false)
+  const [showLive, setShowLive] = useState(false)
 
   const exercises = useQuery({
     queryKey: ['exercises'],
@@ -184,6 +188,59 @@ export default function ReplayPage() {
     queryKey: ['exercise-ttp', selectedId],
     queryFn: () => api.get<TTPMap>(`/exercises/${selectedId}/ttp`),
     enabled: !!selectedId,
+  })
+
+  // §7 — push-driven live mode.
+  const liveStatus = useQuery({
+    queryKey: ['live-status', selectedId],
+    queryFn: () => api.get<LiveStatus>(`/live/exercises/${selectedId}`),
+    enabled: !!selectedId,
+  })
+  const [liveName, setLiveName] = useState('Live exercise')
+  const [liveFile, setLiveFile] = useState<File | null>(null)
+  const startLive = useMutation({
+    mutationFn: async () => {
+      const fd = new FormData()
+      fd.append('name', liveName)
+      fd.append('code', `LIVE-${Date.now().toString(36).toUpperCase()}`)
+      fd.append('adapter', importAdapter)
+      return api.upload<LiveStart>('/live/exercises', fd)
+    },
+    onSuccess: (r) => {
+      notify(`Live exercise started — ${r.mode} mode`)
+      qc.invalidateQueries({ queryKey: ['exercises'] })
+      setSelectedId(r.exercise_id)
+    },
+    onError: (e: any) => notify(e.message),
+  })
+  const pushBatch = useMutation({
+    mutationFn: async () => {
+      if (!selectedId || !liveFile) throw new Error('Choose a batch file first')
+      const fd = new FormData()
+      fd.append('file', liveFile)
+      return api.upload<LiveBatch>(`/live/exercises/${selectedId}/batch`, fd)
+    },
+    onSuccess: (r) => {
+      notify(`Batch: ${r.rows_accepted} accepted, ${r.rows_rejected} rejected`)
+      setLiveFile(null)
+      qc.invalidateQueries({ queryKey: ['live-status', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercise', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercise-replay'] })
+      qc.invalidateQueries({ queryKey: ['exercise-analysis', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercise-coverage', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercise-responses', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercise-ttp', selectedId] })
+    },
+    onError: (e: any) => notify(e.message),
+  })
+  const stopLive = useMutation({
+    mutationFn: () => api.post(`/live/exercises/${selectedId}/stop`),
+    onSuccess: () => {
+      notify('Live feed closed')
+      qc.invalidateQueries({ queryKey: ['live-status', selectedId] })
+      qc.invalidateQueries({ queryKey: ['exercises'] })
+    },
+    onError: (e: any) => notify(e.message),
   })
 
   const materialiseScenario = useMutation({
@@ -572,6 +629,11 @@ export default function ReplayPage() {
               {showScenarios ? 'Hide scenarios' : 'Scenarios'}
             </button>
           )}
+          {canWrite && (
+            <button className="btn sm" onClick={() => setShowLive((v) => !v)}>
+              {showLive ? 'Hide live mode' : 'Live mode'}
+            </button>
+          )}
           <button className="btn sm" onClick={downloadSummary} disabled={!detail.data}>
             <IcDownload size={13} /> Summary
           </button>
@@ -717,6 +779,75 @@ export default function ReplayPage() {
             >
               {materialiseScenario.isPending ? 'Creating…' : 'Create training exercise'}
             </button>
+          </div>
+        </Card>
+      )}
+
+      {showLive && canWrite && (
+        <Card title="Live operations mode" style={{ marginBottom: 12 }}>
+          <div className="stack gap8">
+            <div className="tiny muted">
+              Push-driven synthetic live mode. Batches you supply are appended through the selected
+              adapter and the same replay, classification, analysis, coverage and TTP engine runs on
+              them. No external sensor or socket is connected — every response states that boundary.
+            </div>
+
+            {liveStatus.data?.status === 'live' ? (
+              <div className="stack gap8">
+                <div className="row gap6">
+                  <Badge tone="green">live</Badge>
+                  <Badge tone="neutral">{liveStatus.data.observation_count} fixes</Badge>
+                  <Badge tone="neutral">{liveStatus.data.track_count} tracks</Badge>
+                  <Badge tone="neutral">adapter {liveStatus.data.adapter}</Badge>
+                </div>
+                <div className="tiny muted">
+                  Feed clock: {liveStatus.data.feed_clock ? fmtDate(liveStatus.data.feed_clock) : '— not started'}
+                </div>
+                <div className="row gap6">
+                  <input
+                    className="input"
+                    type="file"
+                    accept=".csv,.json"
+                    onChange={(e) => setLiveFile(e.target.files?.[0] ?? null)}
+                    aria-label="Live batch file"
+                  />
+                  <button
+                    className="btn sm primary"
+                    onClick={() => pushBatch.mutate()}
+                    disabled={pushBatch.isPending || !liveFile}
+                  >
+                    {pushBatch.isPending ? 'Pushing…' : 'Push batch'}
+                  </button>
+                  <button
+                    className="btn sm"
+                    onClick={() => stopLive.mutate()}
+                    disabled={stopLive.isPending}
+                  >
+                    Close feed
+                  </button>
+                </div>
+                <div className="tiny muted">
+                  Closing the feed keeps every row; the exercise stays fully replayable and analysable.
+                </div>
+              </div>
+            ) : (
+              <div className="row gap6">
+                <input
+                  className="input"
+                  value={liveName}
+                  onChange={(e) => setLiveName(e.target.value)}
+                  placeholder="Live exercise name"
+                  aria-label="Live exercise name"
+                />
+                <button
+                  className="btn sm primary"
+                  onClick={() => startLive.mutate()}
+                  disabled={startLive.isPending || !liveName.trim()}
+                >
+                  {startLive.isPending ? 'Starting…' : 'Start live exercise'}
+                </button>
+              </div>
+            )}
           </div>
         </Card>
       )}

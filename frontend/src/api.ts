@@ -353,6 +353,39 @@ export type ResponseResult = {
   boundary: string
 }
 
+// ----------------------------------------------------------- live (§7)
+
+export type LiveStatus = {
+  exercise_id: string
+  status: string
+  mode: string
+  observation_count: number
+  track_count: number
+  feed_start: string | null
+  feed_clock: string | null
+  adapter: string
+  boundary: string
+}
+
+export type LiveStart = {
+  exercise_id: string
+  status: string
+  adapter: string
+  mode: string
+  boundary: string
+}
+
+export type LiveBatch = {
+  exercise_id: string
+  batch_rows_supplied: number
+  rows_accepted: number
+  rows_rejected: number
+  errors: { line: number; reason: string }[]
+  track_count: number
+  feed_clock: string
+  status: string
+}
+
 // ----------------------------------------------------------- ttp (§13)
 
 export type TTPMap = {
